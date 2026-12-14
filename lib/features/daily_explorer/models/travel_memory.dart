@@ -1,3 +1,4 @@
+import 'pb_dates.dart';
 // Manual JSON serialization for now
 
 enum MemoryType {
@@ -53,7 +54,7 @@ class TravelMemory {
       latitude: json['latitude']?.toDouble(),
       longitude: json['longitude']?.toDouble(),
       tags: List<String>.from(json['tags'] ?? []),
-      timestamp: DateTime.parse(json['timestamp'] ?? DateTime.now().toIso8601String()),
+      timestamp: parsePbDateOr(json['timestamp'] ?? json['created'], DateTime.now()),
       userId: json['userId'] ?? '',
       metadata: Map<String, dynamic>.from(json['metadata'] ?? {}),
     );
@@ -71,7 +72,7 @@ class TravelMemory {
       'latitude': latitude,
       'longitude': longitude,
       'tags': tags,
-      'timestamp': timestamp.toIso8601String(),
+      'timestamp': toPbDate(timestamp),
       'userId': userId,
       'metadata': metadata,
     };

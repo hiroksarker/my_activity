@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/expense_provider.dart';
-import '../models/expense.dart';
 import 'add_expense_dialog.dart';
 import '../widgets/gradient_background.dart';
 import 'expense_details_dialog.dart';

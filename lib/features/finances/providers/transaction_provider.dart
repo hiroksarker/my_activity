@@ -17,8 +17,11 @@ class TransactionProvider extends ChangeNotifier {
   bool _hasInitialized = false;
 
   TransactionProvider(this._database) {
-    _init();
+    initialized = _init();
   }
+
+  /// Completes once the first load from the database has finished.
+  late final Future<void> initialized;
 
   bool get hasInitialized => _hasInitialized;
   List<models.FinancialTransaction> get transactions => _transactions;
@@ -30,10 +33,17 @@ class TransactionProvider extends ChangeNotifier {
   List<models.FinancialTransaction> get expenses => _transactions.where((t) => t.type == TransactionType.expense).toList();
   List<models.FinancialTransaction> get income => _transactions.where((t) => t.type == TransactionType.income).toList();
 
-  void _init() {
-    _loadTransactions();
-    _loadHistory();
+  Future<void> _init() async {
+    await _loadTransactions();
+    await _loadHistory();
+    // Create any recurring transactions that came due while the app was closed.
+    try {
+      await processRecurringTransactions();
+    } catch (e) {
+      _logger.e('Error processing recurring transactions', error: e);
+    }
     _hasInitialized = true;
+    notifyListeners();
   }
 
   Future<void> _loadTransactions() async {
@@ -65,6 +75,7 @@ class TransactionProvider extends ChangeNotifier {
       );
 
       _history = history.map((map) => TransactionHistory.fromMap(map)).toList();
+      notifyListeners();
     } catch (e) {
       _logger.e('Error loading transaction history', error: e);
     }
@@ -83,6 +94,11 @@ class TransactionProvider extends ChangeNotifier {
     String? categoryColor,
   }) async {
     try {
+      final now = DateTime.now();
+      // Without a first nextOccurrence a recurring transaction never repeats.
+      final firstNext = isRecurring && recurrenceType != null
+          ? calculateNextOccurrence(now, recurrenceType)
+          : null;
       final transaction = models.FinancialTransaction(
         id: _uuid.v4(),
         title: title,
@@ -91,10 +107,11 @@ class TransactionProvider extends ChangeNotifier {
         type: type,
         category: category,
         subcategory: subcategory,
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
-        isRecurring: isRecurring,
-        recurrenceType: recurrenceType,
+        createdAt: now,
+        updatedAt: now,
+        isRecurring: isRecurring && firstNext != null,
+        recurrenceType: firstNext != null ? recurrenceType : null,
+        nextOccurrence: firstNext,
         categoryIcon: categoryIcon,
         categoryColor: categoryColor,
       );
@@ -189,46 +206,78 @@ class TransactionProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> processRecurringTransactions() async {
-    final now = DateTime.now();
-    final transactions = await _database.query(
+  /// Creates the copies of recurring transactions that are due.
+  ///
+  /// Each due row hands its schedule over to the new copy (its own
+  /// `nextOccurrence` is cleared), so running this twice never creates
+  /// duplicates. Missed periods are caught up one by one.
+  Future<void> processRecurringTransactions({DateTime? now}) async {
+    final current = now ?? DateTime.now();
+    final due = await _database.query(
       'transactions',
       where: 'isRecurring = 1 AND nextOccurrence IS NOT NULL AND nextOccurrence <= ?',
-      whereArgs: [now.toIso8601String()],
+      whereArgs: [current.toIso8601String()],
     );
+    if (due.isEmpty) return;
 
-    for (final transaction in transactions) {
-      final nextOccurrence = _calculateNextOccurrence(
-        DateTime.parse(transaction['nextOccurrence'] as String),
-        transaction['recurrenceType'] as String,
-      );
+    for (final row in due) {
+      var source = models.FinancialTransaction.fromMap(row);
+      final recurrenceType = source.recurrenceType;
+      if (recurrenceType == null) continue;
 
-      if (nextOccurrence != null) {
-        final newTransaction = models.FinancialTransaction.fromMap(transaction).copyWith(
+      // Safety cap so a corrupt date can never loop forever.
+      for (var i = 0; i < 400; i++) {
+        final occurrence = source.nextOccurrence;
+        if (occurrence == null || occurrence.isAfter(current)) break;
+
+        final following = calculateNextOccurrence(occurrence, recurrenceType);
+        final copy = source.copyWith(
           id: _uuid.v4(),
-          createdAt: now,
-          updatedAt: now,
-          nextOccurrence: nextOccurrence,
+          createdAt: occurrence,
+          updatedAt: current,
+          nextOccurrence: following,
         );
 
-        await _database.insert('transactions', newTransaction.toMap());
-        await _addToHistory(newTransaction, 'recurred');
+        await _database.transaction((txn) async {
+          await txn.insert('transactions', copy.toMap());
+          await txn.update(
+            'transactions',
+            {'nextOccurrence': null, 'updatedAt': current.toIso8601String()},
+            where: 'id = ?',
+            whereArgs: [source.id],
+          );
+        });
+        await _addToHistory(copy, 'recurred');
+        if (following == null) break;
+        source = copy;
       }
     }
 
     await _loadTransactions();
   }
 
-  DateTime? _calculateNextOccurrence(DateTime current, String recurrenceType) {
+  /// Next date for a recurrence. Month ends are clamped, so Jan 31 monthly
+  /// becomes Feb 28/29 instead of rolling over into March.
+  static DateTime? calculateNextOccurrence(DateTime current, String recurrenceType) {
+    DateTime clamp(int year, int month, int day) {
+      final lastDay = DateTime(year, month + 1, 0).day;
+      return DateTime(year, month, day > lastDay ? lastDay : day,
+          current.hour, current.minute, current.second);
+    }
+
     switch (recurrenceType.toLowerCase()) {
       case 'daily':
-        return current.add(const Duration(days: 1));
+        return DateTime(current.year, current.month, current.day + 1,
+            current.hour, current.minute, current.second);
       case 'weekly':
-        return current.add(const Duration(days: 7));
+        return DateTime(current.year, current.month, current.day + 7,
+            current.hour, current.minute, current.second);
       case 'monthly':
-        return DateTime(current.year, current.month + 1, current.day);
+        final month = current.month == 12 ? 1 : current.month + 1;
+        final year = current.month == 12 ? current.year + 1 : current.year;
+        return clamp(year, month, current.day);
       case 'yearly':
-        return DateTime(current.year + 1, current.month, current.day);
+        return clamp(current.year + 1, current.month, current.day);
       default:
         return null;
     }

@@ -1,7 +1,9 @@
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../activities/providers/activity_provider.dart';
-import '../../activities/models/activity_enums.dart';
+import '../services/productivity_insights.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/modern_card.dart';
 import '../../../widgets/empty_state.dart';
@@ -56,14 +58,12 @@ class AnalyticsScreen extends StatelessWidget {
             );
           }
 
-          // Calculate activity statistics
-          final totalActivities = activities.length;
-          final completedActivities = activities.where((a) => a.status == ActivityStatus.completed).length;
-          final activeActivities = activities.where((a) => a.status == ActivityStatus.active).length;
-          final archivedActivities = activities.where((a) => a.status == ActivityStatus.archived).length;
-
-          // Calculate completion rate
-          final completionRate = totalActivities > 0 ? (completedActivities / totalActivities * 100) : 0.0;
+          final report = ProductivityInsights.analyze(activities);
+          final totalActivities = report.total;
+          final completedActivities = report.completed;
+          final activeActivities = report.active;
+          final archivedActivities = report.archived;
+          final completionRate = report.completionRate;
 
           return SingleChildScrollView(
             padding: const EdgeInsets.all(16),
@@ -162,26 +162,23 @@ class AnalyticsScreen extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 16),
-                      Container(
-                        height: 100,
-                        decoration: BoxDecoration(
-                          color: AppTheme.primaryBlue.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Center(
-                          child: Text(
-                            'Activity timeline chart would be displayed here',
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: AppTheme.textSecondary,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
+                      _buildTimelineChart(context, report.lastDays),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          _legendDot(AppTheme.primaryBlue.withOpacity(0.35)),
+                          const SizedBox(width: 4),
+                          const Text('Added'),
+                          const SizedBox(width: 16),
+                          _legendDot(AppTheme.success),
+                          const SizedBox(width: 4),
+                          const Text('Completed'),
+                        ],
                       ),
                     ],
                   ),
                 ),
-                
+
                 const SizedBox(height: 16),
                 
                 // Productivity Insights
@@ -202,22 +199,23 @@ class AnalyticsScreen extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 16),
-                      _buildInsightItem(
-                        context,
-                        icon: Icons.star,
-                        text: completionRate > 70 
-                            ? 'Great job! You have a high completion rate.'
-                            : 'Try to focus on completing more activities.',
-                        color: completionRate > 70 ? AppTheme.success : AppTheme.warning,
-                      ),
-                      _buildInsightItem(
-                        context,
-                        icon: Icons.trending_up,
-                        text: activeActivities > 0 
-                            ? 'You have $activeActivities active activities to work on.'
-                            : 'Consider adding some new activities to stay productive.',
-                        color: AppTheme.primaryBlue,
-                      ),
+                      ...report.insights.take(5).map(
+                            (insight) => _buildInsightItem(
+                              context,
+                              icon: switch (insight.tone) {
+                                InsightTone.positive => Icons.star,
+                                InsightTone.warning => Icons.priority_high,
+                                InsightTone.neutral => Icons.insights,
+                              },
+                              title: insight.title,
+                              text: insight.message,
+                              color: switch (insight.tone) {
+                                InsightTone.positive => AppTheme.success,
+                                InsightTone.warning => AppTheme.warning,
+                                InsightTone.neutral => AppTheme.primaryBlue,
+                              },
+                            ),
+                          ),
                     ],
                   ),
                 ),
@@ -322,22 +320,115 @@ class AnalyticsScreen extends StatelessWidget {
   Widget _buildInsightItem(
     BuildContext context, {
     required IconData icon,
+    required String title,
     required String text,
     required Color color,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, color: color, size: 20),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              text,
-              style: Theme.of(context).textTheme.bodyMedium,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  text,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _legendDot(Color color) => Container(
+        width: 10,
+        height: 10,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      );
+
+  /// Added vs completed activities for each of the last days.
+  Widget _buildTimelineChart(
+    BuildContext context,
+    List<DailyActivityCount> days,
+  ) {
+    final maxValue = days.fold<int>(
+      0,
+      (m, d) => [m, d.created, d.completed].reduce((a, b) => a > b ? a : b),
+    );
+    final maxY = (maxValue < 4 ? 4 : maxValue + 1).toDouble();
+    final dayFormat = DateFormat.E();
+
+    return SizedBox(
+      height: 160,
+      child: BarChart(
+        BarChartData(
+          maxY: maxY,
+          alignment: BarChartAlignment.spaceAround,
+          gridData: const FlGridData(show: false),
+          borderData: FlBorderData(show: false),
+          barTouchData: BarTouchData(enabled: false),
+          titlesData: FlTitlesData(
+            leftTitles:
+                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            rightTitles:
+                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            topTitles:
+                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: 22,
+                getTitlesWidget: (value, meta) {
+                  final i = value.toInt();
+                  // Label every other day so the labels don't overlap.
+                  if (i < 0 || i >= days.length || (days.length - 1 - i).isOdd) {
+                    return const SizedBox.shrink();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      dayFormat.format(days[i].day).substring(0, 2),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          barGroups: [
+            for (var i = 0; i < days.length; i++)
+              BarChartGroupData(
+                x: i,
+                barsSpace: 2,
+                barRods: [
+                  BarChartRodData(
+                    toY: days[i].created.toDouble(),
+                    width: 5,
+                    color: AppTheme.primaryBlue.withOpacity(0.35),
+                  ),
+                  BarChartRodData(
+                    toY: days[i].completed.toDouble(),
+                    width: 5,
+                    color: AppTheme.success,
+                  ),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }

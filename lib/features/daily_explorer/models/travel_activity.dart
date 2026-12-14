@@ -1,4 +1,5 @@
 // Manual JSON serialization for now
+import 'pb_dates.dart';
 
 enum ActivityType {
   flight,
@@ -60,8 +61,11 @@ class TravelActivity {
       id: json['id'] ?? '',
       title: json['title'] ?? '',
       description: json['description'] ?? '',
-      startTime: DateTime.parse(json['startTime']),
-      endTime: DateTime.parse(json['endTime']),
+      startTime: parsePbDateOr(json['startTime'], DateTime.now()),
+      endTime: parsePbDateOr(
+        json['endTime'],
+        parsePbDateOr(json['startTime'], DateTime.now()),
+      ),
       type: ActivityType.values.firstWhere(
         (e) => e.name == json['type'],
         orElse: () => ActivityType.other,
@@ -71,15 +75,29 @@ class TravelActivity {
         orElse: () => ActivityStatus.upcoming,
       ),
       location: json['location'] ?? '',
-      latitude: json['latitude']?.toDouble(),
-      longitude: json['longitude']?.toDouble(),
-      details: Map<String, dynamic>.from(json['details'] ?? {}),
-      attachments: List<String>.from(json['attachments'] ?? []),
-      notes: List<String>.from(json['notes'] ?? []),
+      // PocketBase returns 0 for an empty number field.
+      latitude: _coordinate(json['latitude']),
+      longitude: _coordinate(json['longitude']),
+      details: json['details'] is Map
+          ? Map<String, dynamic>.from(json['details'] as Map)
+          : <String, dynamic>{},
+      attachments: _stringList(json['attachments']),
+      notes: _stringList(json['notes']),
       userId: json['userId'] ?? '',
-      createdAt: DateTime.parse(json['created'] ?? json['createdAt'] ?? DateTime.now().toIso8601String()),
-      updatedAt: DateTime.parse(json['updated'] ?? json['updatedAt'] ?? DateTime.now().toIso8601String()),
+      createdAt: parsePbDateOr(json['created'] ?? json['createdAt'], DateTime.now()),
+      updatedAt: parsePbDateOr(json['updated'] ?? json['updatedAt'], DateTime.now()),
     );
+  }
+
+  static double? _coordinate(dynamic value) {
+    if (value is! num || value == 0) return null;
+    return value.toDouble();
+  }
+
+  static List<String> _stringList(dynamic value) {
+    if (value is List) return value.map((e) => e.toString()).toList();
+    if (value is String && value.isNotEmpty) return [value];
+    return const [];
   }
 
   Map<String, dynamic> toJson() {
@@ -87,8 +105,8 @@ class TravelActivity {
       'id': id,
       'title': title,
       'description': description,
-      'startTime': startTime.toIso8601String(),
-      'endTime': endTime.toIso8601String(),
+      'startTime': toPbDate(startTime),
+      'endTime': toPbDate(endTime),
       'type': type.name,
       'status': status.name,
       'location': location,
@@ -98,8 +116,8 @@ class TravelActivity {
       'attachments': attachments,
       'notes': notes,
       'userId': userId,
-      'created': createdAt.toIso8601String(),
-      'updated': updatedAt.toIso8601String(),
+      'created': toPbDate(createdAt),
+      'updated': toPbDate(updatedAt),
     };
   }
 
@@ -140,6 +158,21 @@ class TravelActivity {
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
+
+  /// Status based on the clock as well as the stored status. A stored
+  /// "upcoming" activity whose time has come is shown as active, and one
+  /// whose end time has passed as completed. Cancelled, delayed and
+  /// completed activities keep their stored status.
+  ActivityStatus effectiveStatusAt(DateTime now) {
+    if (status != ActivityStatus.upcoming && status != ActivityStatus.active) {
+      return status;
+    }
+    if (now.isBefore(startTime)) return ActivityStatus.upcoming;
+    if (now.isBefore(endTime)) return ActivityStatus.active;
+    return ActivityStatus.completed;
+  }
+
+  ActivityStatus get effectiveStatus => effectiveStatusAt(DateTime.now());
 
   // Helper methods
   bool get isActive => status == ActivityStatus.active;

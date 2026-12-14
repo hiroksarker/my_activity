@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import 'dart:convert';
 import 'activity.dart';
-import 'activity_enums.dart';
 import 'package:sqflite/sqflite.dart';
 
 enum HistoryAction {
@@ -31,26 +30,24 @@ class ActivityHistory {
     this.previousActivity,
   });
 
+  /// Human readable summary. History loaded from the database has no
+  /// [previousActivity], so fall back to the stored description instead of
+  /// printing "null".
   String get displayText {
-    final activityType = previousActivity?.type;
-    final typeStr = activityType?.toString().split('.').last.toLowerCase() ?? 'activity';
-    
+    final title = previousActivity?.title;
     switch (action.toLowerCase()) {
       case 'created':
-        return 'Created new $typeStr: ${previousActivity?.title}';
       case 'updated':
-        return description;
       case 'deleted':
-        return 'Deleted $typeStr: ${previousActivity?.title}';
+        return description;
       case 'statuschanged':
-        if (previousActivity != null) {
-          final oldStatus = previousActivity?.status.toString().split('.').last;
-          final newStatus = previousActivity?.status.toString().split('.').last;
-          return 'Changed status of $typeStr from $oldStatus to $newStatus';
+        final changeText = changes?['changes'];
+        if (changeText is String && changeText.isNotEmpty) {
+          return '$description ($changeText)';
         }
-        return 'Changed status: ${previousActivity?.title}';
+        return description;
       default:
-        return 'Unknown change: ${previousActivity?.title}';
+        return title != null ? 'Changed: $title' : description;
     }
   }
 

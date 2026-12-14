@@ -17,8 +17,11 @@ class ActivityProvider extends ChangeNotifier {
   bool _hasInitialized = false;
 
   ActivityProvider(this._database) {
-    _init();
+    initialized = _init();
   }
+
+  /// Completes once the first load from the database has finished.
+  late final Future<void> initialized;
 
   bool get hasInitialized => _hasInitialized;
   List<Activity> get activities => _activities;
@@ -26,10 +29,11 @@ class ActivityProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get error => _error;
 
-  void _init() {
-    _loadActivities();
-    _loadHistory();
+  Future<void> _init() async {
+    await _loadActivities();
+    await _loadHistory();
     _hasInitialized = true;
+    notifyListeners();
   }
 
   Future<void> _loadActivities() async {
@@ -60,9 +64,11 @@ class ActivityProvider extends ChangeNotifier {
         orderBy: 'timestamp DESC',
       );
       _history = history.map((map) => ActivityHistory.fromMap(map)).toList();
+      notifyListeners();
     } catch (e) {
       _logger.e('Error loading history', error: e);
       _error = 'Failed to load history';
+      notifyListeners();
     }
   }
 
@@ -104,15 +110,19 @@ class ActivityProvider extends ChangeNotifier {
         _database,
         activity,
         'created',
-        'Activity created',
+        'Created "${activity.title}"',
       );
 
-      _activities.add(activity);
+      // The list is sorted newest first, so new items go on top.
+      _activities.insert(0, activity);
+      _error = null;
+      await _loadHistory();
       notifyListeners();
       return activity;
     } catch (e) {
       _logger.e('Error adding activity', error: e);
       _error = 'Failed to add activity';
+      notifyListeners();
       rethrow;
     }
   }
@@ -131,19 +141,22 @@ class ActivityProvider extends ChangeNotifier {
       await ActivityHistory.addEntry(
         _database,
         activity,
-        'updated',
-        'Activity updated',
+        oldActivity.status != activity.status ? 'statusChanged' : 'updated',
+        'Updated "${activity.title}"',
         previousActivity: oldActivity,
       );
 
       final index = _activities.indexWhere((a) => a.id == activity.id);
       if (index != -1) {
         _activities[index] = activity;
-        notifyListeners();
       }
+      _error = null;
+      await _loadHistory();
+      notifyListeners();
     } catch (e) {
       _logger.e('Error updating activity', error: e);
       _error = 'Failed to update activity';
+      notifyListeners();
       rethrow;
     }
   }
@@ -162,14 +175,17 @@ class ActivityProvider extends ChangeNotifier {
         _database,
         activity,
         'deleted',
-        'Activity deleted',
+        'Deleted "${activity.title}"',
       );
 
       _activities.removeWhere((a) => a.id == id);
+      _error = null;
+      await _loadHistory();
       notifyListeners();
     } catch (e) {
       _logger.e('Error deleting activity', error: e);
       _error = 'Failed to delete activity';
+      notifyListeners();
       rethrow;
     }
   }
@@ -243,8 +259,4 @@ class ActivityProvider extends ChangeNotifier {
     }
   }
 
-  @override
-  void dispose() {
-    super.dispose();
-  }
 } 

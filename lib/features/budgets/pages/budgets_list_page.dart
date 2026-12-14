@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/trip_provider.dart';
-import '../models/trip.dart';
 import 'add_trip_dialog.dart';
 import 'edit_trip_dialog.dart';
 import '../../../widgets/green_pills_wallpaper.dart';

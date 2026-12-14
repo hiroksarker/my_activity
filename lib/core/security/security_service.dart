@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:flutter_windowmanager/flutter_windowmanager.dart';
 import 'package:dio/dio.dart';
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
@@ -38,11 +37,20 @@ class SecurityService {
     SecurityConfig.secureLogging(message);
   }
 
+  // The flutter_windowmanager package these methods relied on is not in
+  // pubspec.yaml (it is unmaintained and does not build with current Android
+  // Gradle plugins), so this file did not compile. Setting FLAG_SECURE needs a
+  // maintained plugin such as `screen_protector`; until one is added these
+  // calls only log.
+  Future<void> _setSecureFlag(String feature) async {
+    logSecure('$feature is not available: no secure-window plugin installed');
+  }
+
   // MSTG-STORAGE-3: Implement screenshot prevention
   Future<void> enableScreenshotPrevention(BuildContext context) async {
     if (SecurityConfig.preventScreenshots) {
       try {
-        await FlutterWindowManager.addFlags(FlutterWindowManager.FLAG_SECURE);
+        await _setSecureFlag('Screenshot prevention');
       } catch (e) {
         logSecure('Failed to enable screenshot prevention: $e');
       }
@@ -53,7 +61,7 @@ class SecurityService {
   Future<void> preventClipboardAccess() async {
     if (SecurityConfig.preventClipboard) {
       try {
-        await FlutterWindowManager.addFlags(FlutterWindowManager.FLAG_SECURE);
+        await _setSecureFlag('Clipboard protection');
       } catch (e) {
         logSecure('Failed to prevent clipboard access: $e');
       }
@@ -64,7 +72,7 @@ class SecurityService {
   Future<void> preventBackup() async {
     if (SecurityConfig.preventBackups) {
       try {
-        await FlutterWindowManager.addFlags(FlutterWindowManager.FLAG_SECURE);
+        await _setSecureFlag('Backup prevention');
       } catch (e) {
         logSecure('Failed to prevent backup: $e');
       }

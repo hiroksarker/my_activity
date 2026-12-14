@@ -59,8 +59,8 @@ flutter:
   assets:
     - assets/images/
     - assets/icons/
+    # Copy .env.example to .env before building (.env is git-ignored).
     - .env
-    - .env.template
 
 flutter_launcher_icons:
   android: "launcher_icon"

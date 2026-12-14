@@ -1,7 +1,5 @@
-import 'package:uuid/uuid.dart';
 import 'package:flutter/material.dart';
 import 'activity_enums.dart';
-import 'dart:convert';
 
 class Activity {
   final String id;
@@ -47,6 +45,7 @@ class Activity {
       'priority': priority.toString().split('.').last,
       'recurrenceType': recurrenceType,
       'nextOccurrence': nextOccurrence?.toIso8601String(),
+      'timestamp': timestamp.toIso8601String(),
     };
   }
 
@@ -105,7 +104,7 @@ class Activity {
       priority: priority ?? this.priority,
       timestamp: timestamp ?? this.timestamp,
       createdAt: createdAt ?? this.createdAt,
-      updatedAt: updatedAt ?? this.updatedAt,
+      updatedAt: updatedAt ?? DateTime.now(),
       recurrenceType: recurrenceType ?? this.recurrenceType,
       nextOccurrence: nextOccurrence ?? this.nextOccurrence,
     );

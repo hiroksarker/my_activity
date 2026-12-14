@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../providers/transaction_provider.dart';
-import '../models/financial_transaction.dart';
 import '../models/transaction_enums.dart';
 import '../widgets/add_transaction_dialog.dart';
 import 'transaction_details_screen.dart';

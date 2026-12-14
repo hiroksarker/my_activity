@@ -5,12 +5,9 @@ import '../../activities/models/activity.dart';
 import '../../activities/models/activity_enums.dart';
 import '../../finances/screens/modern_finance_screen.dart';
 import 'activity_list_screen.dart';
-import '../../activities/models/activity_history.dart';
 import '../../budgets/pages/budgets_list_page.dart';
 import '../../daily_explorer/screens/daily_dashboard_screen.dart';
 import '../../calendar/pages/calendar_page.dart';
-import '../../documents/screens/documents_screen.dart';
-import '../../../widgets/modern_background.dart';
 import '../../../core/theme/app_theme.dart';
 
 class HomeScreen extends StatefulWidget {

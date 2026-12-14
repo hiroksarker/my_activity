@@ -1,4 +1,5 @@
 // Manual JSON serialization for now
+import 'pb_dates.dart';
 
 enum AlertType {
   delay,
@@ -59,11 +60,14 @@ class TravelAlert {
       ),
       title: json['title'] ?? '',
       message: json['message'] ?? '',
-      actionData: Map<String, dynamic>.from(json['actionData'] ?? {}),
+      actionData: json['actionData'] is Map
+          ? Map<String, dynamic>.from(json['actionData'] as Map)
+          : <String, dynamic>{},
       isRead: json['isRead'] ?? false,
       isDismissed: json['isDismissed'] ?? false,
-      timestamp: DateTime.parse(json['timestamp'] ?? DateTime.now().toIso8601String()),
-      expiresAt: json['expiresAt'] != null ? DateTime.parse(json['expiresAt']) : null,
+      timestamp: parsePbDateOr(json['timestamp'] ?? json['created'], DateTime.now()),
+      // PocketBase sends "" for an empty date; DateTime.parse("") throws.
+      expiresAt: parsePbDate(json['expiresAt']),
       userId: json['userId'] ?? '',
     );
   }
@@ -79,8 +83,8 @@ class TravelAlert {
       'actionData': actionData,
       'isRead': isRead,
       'isDismissed': isDismissed,
-      'timestamp': timestamp.toIso8601String(),
-      'expiresAt': expiresAt?.toIso8601String(),
+      'timestamp': toPbDate(timestamp),
+      'expiresAt': expiresAt != null ? toPbDate(expiresAt!) : '',
       'userId': userId,
     };
   }

@@ -1,6 +1,7 @@
 // import 'package:geolocator/geolocator.dart';  // Temporarily disabled
 // import 'package:permission_handler/permission_handler.dart';  // Temporarily disabled
 import 'package:flutter/foundation.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'dart:math' as math;
 
 class LocationData {
@@ -27,9 +28,9 @@ class LocationData {
   };
 
   factory LocationData.fromJson(Map<String, dynamic> json) => LocationData(
-    latitude: json['latitude'],
-    longitude: json['longitude'],
-    accuracy: json['accuracy'],
+    latitude: (json['latitude'] as num).toDouble(),
+    longitude: (json['longitude'] as num).toDouble(),
+    accuracy: (json['accuracy'] as num).toDouble(),
     timestamp: DateTime.parse(json['timestamp']),
     address: json['address'],
   );
@@ -48,6 +49,33 @@ class LocationService {
   static const Duration _locationCacheTimeout = Duration(minutes: 5);
 
   LocationData? get lastKnownLocation => _lastKnownLocation;
+
+  /// Home location from `.env` (`HOME_LATITUDE`, `HOME_LONGITUDE`,
+  /// `HOME_LOCATION_NAME`). Falls back to San Francisco, the old hard-coded
+  /// value, when nothing valid is set.
+  static LocationData configuredLocation() {
+    String? read(String key) =>
+        dotenv.isInitialized ? dotenv.maybeGet(key) : null;
+
+    final lat = double.tryParse(read('HOME_LATITUDE') ?? '');
+    final lon = double.tryParse(read('HOME_LONGITUDE') ?? '');
+    final valid = lat != null &&
+        lon != null &&
+        lat >= -90 &&
+        lat <= 90 &&
+        lon >= -180 &&
+        lon <= 180;
+
+    return LocationData(
+      latitude: valid ? lat : 37.7749,
+      longitude: valid ? lon : -122.4194,
+      accuracy: 5.0,
+      timestamp: DateTime.now(),
+      address: valid
+          ? (read('HOME_LOCATION_NAME') ?? 'Home')
+          : 'San Francisco, CA',
+    );
+  }
 
   /// Check if location services are enabled and permissions are granted
   Future<bool> checkLocationPermissions() async {
@@ -82,21 +110,16 @@ class LocationService {
         return _lastKnownLocation; // Return cached location if available
       }
 
-      // Mock location data for development (San Francisco coordinates)
-      final locationData = LocationData(
-        latitude: 37.7749,
-        longitude: -122.4194,
-        accuracy: 5.0,
-        timestamp: DateTime.now(),
-        address: 'San Francisco, CA',
-      );
+      // GPS is disabled for now (geolocator is commented out in pubspec),
+      // so use the home location from .env, falling back to a default.
+      final locationData = configuredLocation();
 
       // Update cache
       _lastKnownLocation = locationData;
       _lastLocationUpdate = DateTime.now();
 
       if (kDebugMode) {
-        print('Mock location updated: ${locationData.latitude}, ${locationData.longitude}');
+        print('Location updated: ${locationData.latitude}, ${locationData.longitude}');
       }
 
       return locationData;
@@ -167,13 +190,7 @@ class LocationService {
     while (true) {
       await Future.delayed(const Duration(seconds: 30));
       
-      final locationData = LocationData(
-        latitude: 37.7749,
-        longitude: -122.4194,
-        accuracy: 5.0,
-        timestamp: DateTime.now(),
-        address: 'San Francisco, CA',
-      );
+      final locationData = configuredLocation();
 
       _lastKnownLocation = locationData;
       _lastLocationUpdate = DateTime.now();

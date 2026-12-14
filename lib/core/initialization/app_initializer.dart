@@ -5,9 +5,6 @@ import 'package:path/path.dart';
 import '../../main.dart';
 import '../../shared/services/logger_service.dart';
 import '../../features/activities/providers/activity_provider.dart';
-import '../../features/activities/models/activity.dart';
-import '../../features/profile/providers/user_provider.dart';
-import '../../features/auth/providers/auth_provider.dart';
 import '../../features/budgets/providers/trip_provider.dart';
 import '../../features/finances/providers/transaction_provider.dart';
 import '../../features/itinerary/providers/itinerary_provider.dart';
@@ -15,6 +12,10 @@ import '../../features/documents/providers/document_provider.dart';
 import '../../features/expenses/providers/expense_provider.dart';
 
 class AppInitializer {
+  /// Current SQLite schema version. Bump this together with a step in
+  /// [handleDatabaseUpgrade] whenever the schema changes.
+  static const int databaseVersion = 10;
+
   static Future<Widget> initialize() async {
     final logger = LoggerService.logger;
     
@@ -23,7 +24,7 @@ class AppInitializer {
       
       final database = await openDatabase(
         join(await getDatabasesPath(), 'my_activity.db'),
-        version: 9, // Increment version to trigger fresh database creation
+        version: databaseVersion,
         onCreate: (db, version) async {
           logger.i('Creating database tables...');
           await createTables(db);
@@ -80,7 +81,8 @@ class AppInitializer {
         status TEXT NOT NULL,
         priority TEXT NOT NULL DEFAULT 'regular',
         recurrenceType TEXT,
-        nextOccurrence TEXT
+        nextOccurrence TEXT,
+        timestamp TEXT
       )
     ''');
 
@@ -195,6 +197,16 @@ class AppInitializer {
 
       // Recreate tables with new schema
       await createTables(db);
+      return;
+    }
+
+    if (oldVersion < 10) {
+      // v10: keep the user-chosen activity date. Additive, so no data is lost.
+      final columns = await db.rawQuery('PRAGMA table_info(activities)');
+      final hasTimestamp = columns.any((col) => col['name'] == 'timestamp');
+      if (!hasTimestamp) {
+        await db.execute('ALTER TABLE activities ADD COLUMN timestamp TEXT');
+      }
     }
   }
 

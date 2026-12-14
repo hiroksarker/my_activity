@@ -2,15 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:my_activity/main.dart' as app;
-import 'package:my_activity/features/activities/models/activity.dart';
 import 'package:my_activity/features/activities/models/activity_enums.dart';
 import 'package:my_activity/features/home/widgets/activity_card.dart';
 import 'package:provider/provider.dart';
 import 'package:my_activity/features/activities/providers/activity_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:path/path.dart';
-import 'package:path_provider/path_provider.dart';
-import 'dart:io';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();

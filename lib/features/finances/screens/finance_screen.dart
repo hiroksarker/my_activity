@@ -4,13 +4,8 @@ import 'package:intl/intl.dart';
 import '../providers/transaction_provider.dart';
 import '../models/financial_transaction.dart';
 import '../models/transaction_enums.dart';
-import '../widgets/income_card.dart';
-import '../widgets/expense_card.dart';
 import '../widgets/add_transaction_dialog.dart';
-import '../screens/transactions_list_screen.dart';
 import '../screens/transaction_details_screen.dart';
-import '../../../widgets/modern_background.dart';
-import '../../../core/theme/app_theme.dart';
 
 class FinanceScreen extends StatefulWidget {
   const FinanceScreen({super.key});
