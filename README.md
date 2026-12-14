@@ -246,7 +246,10 @@ The app works without PocketBase. Only the Daily Explorer server sync needs it.
 | `ENABLE_DEBUG_LOGGING` | `false` | Extra logging. |
 | `ALLOW_DEBUG_MODE` | `false` | Allows debug-only features in release builds. Keep `false`. |
 
-Never commit your real `.env`.
+Never commit your real `.env`. It is also **bundled inside the app** as an
+asset, so anyone who downloads the APK/IPA can read it. Put only public
+settings here: never passwords, keystore passwords, PocketBase admin
+credentials or private API keys.
 
 ---
 
@@ -263,7 +266,17 @@ plus the built-in `users` collection.
 ```
 
 The script downloads PocketBase into `backend/`, starts it on
-`http://127.0.0.1:8090` and prints the next steps.
+`http://127.0.0.1:8090`, applies the migrations and creates a superuser. It
+needs the superuser login in two environment variables (nothing is
+hard-coded):
+
+```bash
+PB_ADMIN_EMAIL=you@example.com PB_ADMIN_PASSWORD='a long random password' \
+  ./scripts/setup_pocketbase.sh
+```
+
+> **Never commit `backend/pb_data/`.** It holds every account, its password
+> hash and the server's token-signing secrets. It is git-ignored.
 
 ### Manual setup
 

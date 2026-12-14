@@ -3,7 +3,16 @@
 # Daily Explorer Activities - PocketBase Setup Script
 # This script downloads and sets up PocketBase with the required schema
 
-set -e
+set -euo pipefail
+
+# The superuser login comes from the environment, never from this file.
+# (An earlier version hard-coded admin@example.com / admin123456.)
+: "${PB_ADMIN_EMAIL:?Set PB_ADMIN_EMAIL to the superuser email}"
+: "${PB_ADMIN_PASSWORD:?Set PB_ADMIN_PASSWORD to a long, random password}"
+if [ "${#PB_ADMIN_PASSWORD}" -lt 12 ]; then
+    echo "❌ PB_ADMIN_PASSWORD must be at least 12 characters"
+    exit 1
+fi
 
 echo "🚀 Setting up PocketBase for Daily Explorer Activities..."
 
@@ -25,16 +34,31 @@ if [ ! -f "backend/pocketbase" ]; then
         *) echo "❌ Unsupported architecture: $ARCH"; exit 1 ;;
     esac
     
-    # Download appropriate version
-    POCKETBASE_VERSION="0.20.0"
-    DOWNLOAD_URL="https://github.com/pocketbase/pocketbase/releases/download/v${POCKETBASE_VERSION}/pocketbase_${POCKETBASE_VERSION}_${OS}_${ARCH}.zip"
-    
-    echo "📦 Downloading from: $DOWNLOAD_URL"
-    curl -L -o pocketbase.zip "$DOWNLOAD_URL"
-    
+    # The migrations in backend/pb_migrations need PocketBase 0.23 or newer.
+    POCKETBASE_VERSION="${POCKETBASE_VERSION:-0.40.6}"
+    RELEASE_URL="https://github.com/pocketbase/pocketbase/releases/download/v${POCKETBASE_VERSION}"
+    ZIP_NAME="pocketbase_${POCKETBASE_VERSION}_${OS}_${ARCH}.zip"
+
+    echo "📦 Downloading from: ${RELEASE_URL}/${ZIP_NAME}"
+    curl -fsSL -o "$ZIP_NAME" "${RELEASE_URL}/${ZIP_NAME}"
+    curl -fsSL -o checksums.txt "${RELEASE_URL}/checksums.txt"
+
+    # Check the download against the release's published checksum.
+    EXPECTED=$(grep " ${ZIP_NAME}\$" checksums.txt | awk '{print $1}')
+    if command -v sha256sum > /dev/null; then
+        ACTUAL=$(sha256sum "$ZIP_NAME" | awk '{print $1}')
+    else
+        ACTUAL=$(shasum -a 256 "$ZIP_NAME" | awk '{print $1}')
+    fi
+    if [ -z "$EXPECTED" ] || [ "$EXPECTED" != "$ACTUAL" ]; then
+        echo "❌ Checksum mismatch for $ZIP_NAME"
+        rm -f "$ZIP_NAME" checksums.txt
+        exit 1
+    fi
+
     # Extract and cleanup
-    unzip pocketbase.zip
-    rm pocketbase.zip
+    unzip -o "$ZIP_NAME" pocketbase
+    rm -f "$ZIP_NAME" checksums.txt
     chmod +x pocketbase
     
     cd ..
@@ -43,9 +67,15 @@ else
     echo "✅ PocketBase already exists"
 fi
 
+cd backend
+
+# Apply migrations and create (or update) the superuser before serving.
+./pocketbase migrate up
+./pocketbase superuser upsert "$PB_ADMIN_EMAIL" "$PB_ADMIN_PASSWORD" > /dev/null
+echo "👤 Superuser ready: $PB_ADMIN_EMAIL"
+
 # Start PocketBase in the background
 echo "🔄 Starting PocketBase server..."
-cd backend
 ./pocketbase serve --http=127.0.0.1:8090 &
 POCKETBASE_PID=$!
 
@@ -62,21 +92,11 @@ fi
 
 echo "✅ PocketBase is running on http://localhost:8090"
 
-# Create admin user if needed
-echo "👤 Setting up admin user..."
-curl -X POST http://localhost:8090/api/admins \
-  -H "Content-Type: application/json" \
-  -d '{
-    "email": "admin@example.com",
-    "password": "admin123456",
-    "passwordConfirm": "admin123456"
-  }' 2>/dev/null || echo "Admin user may already exist"
-
 echo "🎉 PocketBase setup complete!"
 echo ""
 echo "📋 Next steps:"
 echo "1. Open http://localhost:8090/_/ to access the admin panel"
-echo "2. Login with: admin@example.com / admin123456"
+echo "2. Log in with PB_ADMIN_EMAIL and PB_ADMIN_PASSWORD"
 echo "3. Import the schema from backend/pb_schema.json"
 echo "4. Run 'flutter pub get' to install dependencies"
 echo "5. Run your Flutter app!"

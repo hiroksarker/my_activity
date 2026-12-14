@@ -6,6 +6,11 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() {
+    AuthProvider.pbkdf2Iterations = 1000;
+    AuthProvider.hasher = (p, s, i) async => AuthProvider.pbkdf2(p, s, i);
+  });
+
   testWidgets('login screen first, home after login, login after sign out',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
