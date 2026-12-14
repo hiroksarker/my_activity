@@ -1,294 +1,345 @@
-# My Activity - Personal Activity Management System
+# My Activity
 
-A comprehensive Flutter application for managing personal activities, tasks, finances, and more. This application helps users organize their daily activities, track expenses, manage documents, and plan their personal growth.
+My Activity is a personal life-management app built with Flutter. It keeps your
+daily plan, tasks, money, trips, documents and calendar in one place, and adds
+live weather, smart suggestions and productivity analytics on top.
 
-## 🚀 Recent Updates
+Almost everything is stored **on the device** (SQLite and shared preferences),
+so the app works offline. Only the Daily Explorer travel log talks to a
+server: a small self-hosted [PocketBase](https://pocketbase.io) backend.
 
-### Smart Features
-- **Smart Suggestions (Daily Explorer)**: on-device tips built from today's plan,
-  the clock and live weather: leave-now and flight reminders, schedule clashes,
-  rain warnings for outdoor plans, heat advice, free-time ideas and meal breaks.
-- **Live weather**: uses the free [Open-Meteo](https://open-meteo.com) API, no API key needed.
-- **Productivity Insights (Analytics)**: completion rate, week-over-week trend,
-  streaks, best weekday, open high-priority and stale items, plus a 14-day
-  added vs completed chart. Everything is computed on the device.
+---
 
-### Context-Aware Navigation (Latest)
-- **Smart Floating Action Buttons**: Each tab now has its own contextual floating action button
-  - **Explorer**: Purple camera button for capturing activities and moments
-  - **Tasks**: Blue add task button for productivity management
-  - **Finances**: Green add expense button for financial tracking
-  - **Budgets**: Orange plan trip button for travel planning
-  - **Calendar**: Orange add event button for scheduling
-- **Enhanced User Experience**: No more generic actions - each button is tailored to its specific feature area
-- **Intuitive Design**: Color-coded buttons that match each section's purpose
+## Contents
 
-### Modern Form Design System
-- **Consistent Form Components**: Standardized text fields, dropdowns, and form layouts
-- **Modern UI/UX**: Clean, accessible form design with proper spacing and typography
-- **Form Demo Screen**: Interactive showcase of all form components
-- **Responsive Design**: Forms adapt to different screen sizes and orientations
+- [Features](#features)
+- [Screens and navigation](#screens-and-navigation)
+- [Architecture](#architecture)
+- [Project structure](#project-structure)
+- [Getting started](#getting-started)
+- [Configuration (.env)](#configuration-env)
+- [PocketBase backend](#pocketbase-backend)
+- [Running, building and testing](#running-building-and-testing)
+- [Troubleshooting](#troubleshooting)
+- [Known limitations and roadmap](#known-limitations-and-roadmap)
+- [Contributing](#contributing)
+- [License](#license)
 
-## Project Structure
-
-```
-lib/
-├── features/           # Feature-based modules
-│   ├── activities/     # Activity management
-│   ├── auth/          # Authentication
-│   ├── budgets/       # Budget management
-│   ├── calendar/      # Calendar functionality
-│   ├── daily_explorer/ # Daily travel companion & activities
-│   ├── demo/          # Form demo and showcase screens
-│   ├── documents/     # Document management
-│   ├── expenses/      # Expense tracking
-│   ├── family/        # Family management
-│   ├── finances/      # Financial management
-│   ├── home/          # Home screen with context-aware navigation
-│   ├── itinerary/     # Travel planning
-│   ├── ledger/        # Financial ledger
-│   ├── personal_growth/ # Personal development
-│   ├── profile/       # User profile
-│   ├── settings/      # App settings
-│   ├── study_planner/ # Study planning
-│   ├── tasks/         # Task management
-│   └── user/          # User management
-├── core/              # Core functionality
-│   ├── design_system/ # Modern form components & design system
-│   │   └── forms/     # Form components (text fields, dropdowns, etc.)
-│   ├── theme/         # App theming and colors
-│   └── widgets/       # Core reusable widgets
-├── database/          # Database operations
-├── di/               # Dependency injection
-├── shared/           # Shared components
-├── utils/            # Utility functions
-└── widgets/          # Reusable UI widgets
-
-test/                 # Root test directory
-├── e2e/             # End-to-end tests
-│   └── features/    # Feature-specific e2e tests
-├── integration/     # Integration tests
-│   ├── activity_ui_test.dart
-│   └── other_integration_tests.dart
-├── unit/            # Unit tests
-│   ├── activities/
-│   ├── auth/
-│   └── other_features/
-└── helpers/         # Test utilities
-
-integration_test/     # UI and integration tests
-```
+---
 
 ## Features
 
-### 1. Activity Management (`features/activities/`)
-- Create, update, and delete activities
-- Set activity priorities
-- Track activity status
-- Filter and search activities
-- Activity categorization
+### Daily Explorer (home tab)
+The first screen you see. A dashboard for "today".
+- Today's plan: travel activities (flights, hotels, meetings, sightseeing,
+  meals and more) with status and time.
+- **Live weather** for your location from the free
+  [Open-Meteo](https://open-meteo.com) API. No API key is needed.
+- **Smart suggestions**, computed on the device from today's plan, the clock
+  and the weather: "leave now" and flight reminders, schedule clashes, rain
+  warnings for outdoor plans, heat advice, free-time ideas and meal breaks.
+- Travel alerts and travel memories (photos and notes) synced with PocketBase.
+- Quick actions: take a photo, add a quick note.
 
-### 2. Authentication (`features/auth/`)
-- User authentication
-- Secure login/logout
-- Password management
-- Session handling
+### Tasks and activities
+- Create, edit and delete activities with title, description, category,
+  priority (low, regular, high, urgent), due date and status.
+- Change status (pending, in progress, completed, cancelled) in one tap.
+- Search and filter, and see the full change history of every activity.
 
-### 3. Budget Management (`features/budgets/`)
-- Create and manage budgets
-- Track spending against budgets
-- Budget categories
-- Budget reports
+### Finances
+- Record income and expenses with categories, notes and dates.
+- Balance card, income and expense totals and a category breakdown chart.
+- **Recurring transactions** (daily, weekly, monthly, yearly).
+- Transaction details, edit history and a full transaction list.
 
-### 4. Calendar (`features/calendar/`)
-- Event scheduling
-- Activity timeline
-- Calendar views
-- Reminders
+### Budgets and trips
+- Plan trips with a budget, currency, dates and destination.
+- Per trip: overview, expenses, day-by-day itinerary and travel documents.
+- Budget summary that shows spent vs. remaining (expenses in the trip's own currency).
 
-### 5. Document Management (`features/documents/`)
-- Document storage
-- File organization
-- Document sharing
-- Version control
+### Calendar
+- Month view (`table_calendar`) that shows your activities by due date.
+- Add an event for any day straight from the calendar.
 
-### 6. Expense Tracking (`features/expenses/`)
-- Expense logging
-- Category management
-- Receipt scanning
-- Expense reports
+### Documents
+- A personal document library (IDs, tickets, receipts, warranties).
+- Pick a file or photo, give it a type and a description, and open or delete it later.
 
-### 7. Family Management (`features/family/`)
-- Family member profiles
-- Shared activities
-- Family calendar
-- Resource sharing
+### Analytics
+- Completion rate, week-over-week trend, current and best streak, best weekday.
+- Lists open high-priority items and items that have gone stale.
+- A 14-day "added vs. completed" chart (`fl_chart`).
+- All numbers are computed on the device.
 
-### 8. Financial Management (`features/finances/`)
-- Financial tracking
-- Income/expense management
-- Financial reports
-- Investment tracking
+### Settings and profile
+- Light, dark and system theme.
+- Profile with display name and profile photo.
+- Built-in documentation screen.
 
-### 9. Home Screen (`features/home/`)
-- **Context-Aware Navigation**: Smart floating action buttons that change based on the selected tab
-- **Multi-Tab Interface**: Explorer, Tasks, Finances, Budgets, and Calendar tabs
-- **Dashboard Overview**: Quick access to all major features
-- **Modern Drawer Navigation**: Organized navigation with visual indicators
+### Account (local sign-in)
+- Email and password sign-up and login. Accounts live on this device only;
+  passwords are stored as SHA-256 hashes, never as plain text.
 
-### 10. Itinerary Planning (`features/itinerary/`)
-- Trip planning
-- Schedule management
-- Location tracking
-- Travel expenses
+---
 
-### 11. Personal Growth (`features/personal_growth/`)
-- Goal setting
-- Progress tracking
-- Habit formation
-- Achievement tracking
+## Screens and navigation
 
-### 12. Profile Management (`features/profile/`)
-- User profiles
-- Settings management
-- Preferences
-- Account management
+The home screen has a bottom navigation bar with five tabs. Each tab has its
+own floating action button:
 
-### 13. Study Planning (`features/study_planner/`)
-- Study schedule
-- Course management
-- Progress tracking
-- Resource organization
+| Tab | What it shows | Action button |
+| --- | --- | --- |
+| Explorer | Daily dashboard, weather, suggestions | Camera / quick capture |
+| Tasks | Activity list | Add task |
+| Finances | Balance, transactions, charts | Add transaction |
+| Budgets | Trips and trip budgets | Plan trip |
+| Calendar | Month calendar | Add event |
 
-### 14. Task Management (`features/tasks/`)
-- Task creation and assignment
-- Priority management
-- Deadline tracking
-- Task categories
+The side drawer also opens **Documents**, **Analytics** and **Settings**.
 
-### 15. Daily Explorer (`features/daily_explorer/`)
-- **Travel Companion**: Daily dashboard for travel and exploration activities
-- **Activity Capture**: Camera integration for capturing moments and locations
-- **Location Services**: GPS tracking and location-based features
-- **Weather Integration**: Weather information for travel planning
-- **Memory Tracking**: Save and organize travel memories
+---
 
-### 16. Design System (`core/design_system/`)
-- **Modern Form Components**: Standardized UI components
-  - `ModernTextField`: Consistent text input fields
-  - `ModernDropdown`: Styled dropdown selections
-  - `ModernFormScaffold`: Form layout wrapper
-- **Form Theming**: Centralized colors, typography, and spacing
-- **Accessibility**: WCAG compliant form components
-- **Responsive Design**: Components adapt to different screen sizes
+## Architecture
 
-## Testing Strategy
-
-### Test Organization
-- All tests are organized under the root `test/` directory:
-  ```
-  test/
-  ├── e2e/             # End-to-end tests
-  │   └── features/    # Feature-specific e2e tests
-  ├── integration/     # Integration tests
-  │   ├── activity_ui_test.dart
-  │   └── other_integration_tests.dart
-  ├── unit/            # Unit tests
-  │   ├── activities/
-  │   ├── auth/
-  │   └── other_features/
-  └── helpers/         # Test utilities
-  ```
-
-### Test Types
-1. **Unit Tests** (`test/unit/`)
-   - Test individual functions and methods
-   - Organized by feature in subdirectories
-   - Focus on business logic and data processing
-
-2. **Widget Tests** (`test/widget/`)
-   - Test UI components
-   - Verify widget rendering and interactions
-   - Located in feature-specific subdirectories
-
-3. **Integration Tests** (`test/integration/`)
-   - Test feature interactions
-   - Verify feature workflows
-   - Include UI tests for complex interactions
-
-4. **End-to-End Tests** (`test/e2e/`)
-   - Test complete user flows
-   - Located in `test/e2e/features/`
-   - Verify application behavior from user perspective
-
-### Running Tests
-```bash
-# Run all tests
-flutter test
-
-# Run specific test file
-flutter test test/integration/activity_ui_test.dart
-
-# Run tests with coverage
-flutter test --coverage
+```
+┌──────────────────────────── Flutter UI ────────────────────────────┐
+│  Screens / pages  ──►  Providers (ChangeNotifier, package:provider)│
+└───────────────┬───────────────────────┬────────────────────┬───────┘
+                │                       │                    │
+        SQLite (sqflite)        SharedPreferences      HTTP services
+   activities, transactions,    profile, theme,     ┌───────┴────────┐
+   history, trips, documents    local accounts      │ Open-Meteo     │
+                                                    │ (weather)      │
+                                                    │ PocketBase     │
+                                                    │ (Daily Explorer│
+                                                    │  sync)         │
+                                                    └────────────────┘
 ```
 
-## Development Setup
+- **Feature-first folders.** Each feature in `lib/features/<name>/` keeps its
+  own `models/`, `providers/`, `screens/` or `pages/`, `widgets/` and
+  `services/`.
+- **State management:** [`provider`](https://pub.dev/packages/provider). Every
+  provider is registered once in `lib/main.dart` with `MultiProvider`.
+- **Local storage:** `sqflite`. The main database `my_activity.db` is created
+  and migrated by `lib/core/initialization/app_initializer.dart`
+  (`databaseVersion` is the schema version). Trips have their own database in
+  `lib/features/budgets/db/budgets_database.dart`.
+- **Remote data:** `lib/features/daily_explorer/services/pocketbase_service.dart`
+  (PocketBase SDK) and `weather_service.dart` (Open-Meteo over HTTP).
+- **Pure logic is kept separate from widgets** so it can be unit-tested, for
+  example `smart_suggestions.dart` and `home/services/productivity_insights.dart`.
+- **Design system:** shared form widgets, colours, spacing and typography in
+  `lib/core/design_system/forms/`, app themes in `lib/core/theme/`.
+- **Configuration:** `flutter_dotenv` reads a bundled `.env` file at start-up.
+  Every value has a safe default, so a missing key never crashes the app.
 
-1. **Prerequisites**
-   - Flutter SDK
-   - Dart SDK
-   - Android Studio / Xcode
-   - Git
+---
 
-2. **Installation**
+## Project structure
+
+```
+my_activity/
+├── lib/
+│   ├── main.dart                 # App entry: .env, database, providers, routes
+│   ├── core/
+│   │   ├── design_system/forms/  # ModernTextField, ModernDropdown, form theme
+│   │   ├── initialization/       # SQLite schema and migrations
+│   │   ├── security/             # Security config and helpers
+│   │   └── theme/                # Light and dark themes
+│   ├── features/
+│   │   ├── activities/           # Activity model, enums, history, provider
+│   │   ├── auth/                 # Login, sign-up, AuthProvider
+│   │   ├── budgets/              # Trips, trip expenses, itinerary, documents
+│   │   ├── calendar/             # Calendar tab
+│   │   ├── daily_explorer/       # Dashboard, weather, suggestions, PocketBase
+│   │   ├── documents/            # Document library
+│   │   ├── finances/             # Transactions, recurring items, charts
+│   │   ├── home/                 # Home shell, task list, analytics
+│   │   ├── profile/              # Profile page and UserProvider
+│   │   └── settings/             # Settings, theme, in-app docs
+│   ├── shared/                   # Logger, validators, shared services
+│   └── widgets/                  # Reusable widgets (cards, backgrounds, ...)
+├── test/                         # Unit and widget tests (mirrors lib/)
+├── integration_test/             # On-device UI tests
+├── backend/                      # PocketBase binary, schema and JS migrations
+├── pb_migrations/                # Go-based PocketBase migrations (optional)
+├── scripts/                      # setup_pocketbase.sh and helper scripts
+├── assets/                       # Images and icons
+├── .env.example                  # Template for your .env
+└── pubspec.yaml
+```
+
+---
+
+## Getting started
+
+### 1. Requirements
+
+| Tool | Version |
+| --- | --- |
+| Flutter SDK | 3.16 or newer (Dart 3) |
+| Android Studio + Android SDK | For Android builds (min SDK 21) |
+| Xcode + CocoaPods | For iOS / macOS builds (macOS only) |
+| Git | Any recent version |
+
+Check your setup with:
+
+```bash
+flutter doctor
+```
+
+### 2. Get the code and packages
+
+```bash
+git clone https://github.com/hiroksarker/my_activity.git
+cd my_activity
+flutter pub get
+```
+
+### 3. Create your `.env`
+
+The `.env` file is bundled as an asset, so **the build fails if it is
+missing**. Copy the template (the file is git-ignored):
+
+```bash
+cp .env.example .env
+```
+
+Then edit the values you need (see the next section).
+
+### 4. Run the app
+
+```bash
+flutter devices        # list emulators and phones
+flutter run            # run on the default device
+flutter run -d <device-id>  # or pick one
+```
+
+The app works without PocketBase. Only the Daily Explorer server sync needs it.
+
+---
+
+## Configuration (.env)
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `POCKETBASE_URL` | `http://localhost:8090` | PocketBase server for Daily Explorer. On the Android emulator use `http://10.0.2.2:8090`; on a real phone use your computer's LAN IP, for example `http://192.168.1.10:8090`. |
+| `HOME_LATITUDE` | San Francisco | Latitude used for weather and suggestions. |
+| `HOME_LONGITUDE` | San Francisco | Longitude used for weather and suggestions. |
+| `HOME_LOCATION_NAME` | `Home` | Name shown next to the weather. |
+| `API_BASE_URL`, `API_HOST` | empty | Reserved for a future remote API. |
+| `APP_SIGNATURE`, `SSL_PINNING_HASH_DEBUG`, `SSL_PINNING_HASH_RELEASE` | empty | Optional security settings for release builds. |
+| `ENABLE_DEBUG_LOGGING` | `false` | Extra logging. |
+| `ALLOW_DEBUG_MODE` | `false` | Allows debug-only features in release builds. Keep `false`. |
+
+Never commit your real `.env`.
+
+---
+
+## PocketBase backend
+
+PocketBase is a single-file backend (database, auth and REST API). The app uses
+three collections: `travel_activities`, `travel_alerts` and `travel_memories`,
+plus the built-in `users` collection.
+
+### Quick setup (macOS / Linux)
+
+```bash
+./scripts/setup_pocketbase.sh
+```
+
+The script downloads PocketBase into `backend/`, starts it on
+`http://127.0.0.1:8090` and prints the next steps.
+
+### Manual setup
+
+1. Download PocketBase for your OS from
+   <https://github.com/pocketbase/pocketbase/releases> and put the binary in
+   `backend/`.
+2. Start it:
    ```bash
-   git clone [repository-url]
-   cd my_activity
-   flutter pub get
+   cd backend
+   ./pocketbase serve --http=0.0.0.0:8090
    ```
+   Use `0.0.0.0` if a phone or emulator needs to reach it.
+3. Open the admin panel at <http://localhost:8090/_/> and create an admin
+   account.
+4. Go to **Settings → Import collections** and import `backend/pb_schema.json`.
+5. Set `POCKETBASE_URL` in `.env` and restart the app.
 
-3. **Environment Setup**
-   - `cp .env.example .env` (the build needs a `.env` file, even an empty one)
-   - Set `HOME_LATITUDE` / `HOME_LONGITUDE` for local weather and
-     `POCKETBASE_URL` for the Daily Explorer server
+> **Tip:** Android blocks plain `http://` traffic in release builds by default.
+> Use HTTPS for a real server, or allow cleartext traffic only for development.
 
-4. **Running the App**
-   ```bash
-   flutter run
-   ```
+---
 
-## Development Notes
+## Running, building and testing
 
-### Kiro IDE Integration
-This project includes Kiro IDE specifications and configurations for enhanced development experience:
-- **Specs Directory**: `.kiro/specs/` contains feature specifications and implementation plans
-- **Local Only**: All `.kiro/` files are excluded from git tracking (local development only)
-- **Available Specs**:
-  - `modern-form-redesign`: Modern form design system implementation
-  - `daily-explorer-activities`: Daily explorer feature development
-  - `activity-analytics-dashboard`: Analytics and reporting features
+### Run
 
-### Architecture Patterns
-- **Feature-First Architecture**: Each feature is self-contained with its own models, providers, and screens
-- **Provider Pattern**: State management using Flutter Provider
-- **Repository Pattern**: Data access abstraction for clean architecture
-- **Design System**: Centralized UI components and theming
+```bash
+flutter run                 # debug
+flutter run --release       # release mode on a connected device
+```
+
+### Build
+
+```bash
+flutter build apk --release        # Android APK  -> build/app/outputs/flutter-apk/
+flutter build appbundle --release  # Android App Bundle for Google Play
+flutter build ios --release        # iOS (on macOS, needs signing in Xcode)
+flutter build macos | linux | windows  # desktop
+```
+
+### Test
+
+```bash
+flutter test                                   # all unit and widget tests
+flutter test test/features/home                # one folder
+flutter test --coverage                        # writes coverage/lcov.info
+flutter test integration_test                  # on a device or emulator
+flutter analyze                                # static analysis
+```
+
+Tests live in `test/` and mirror the `lib/` folders (for example
+`test/features/finances/recurring_transactions_test.dart`). Pure logic such as
+smart suggestions, productivity insights and recurrence rules has its own
+unit tests; screens have widget tests.
+
+---
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| `No file or variants found for asset: .env` | Run `cp .env.example .env`. |
+| Weather shows the wrong city | Set `HOME_LATITUDE`, `HOME_LONGITUDE` and `HOME_LOCATION_NAME` in `.env`. |
+| Daily Explorer cannot reach the server | Check that PocketBase is running and that `POCKETBASE_URL` is reachable from the device (`10.0.2.2` on the Android emulator). |
+| Old data or schema errors after an update | The database migrates automatically. During development you can uninstall the app to start fresh. |
+| Build errors after pulling | `flutter clean && flutter pub get`. |
+
+---
+
+## Known limitations and roadmap
+
+- Location uses the home location from `.env`; device GPS is not wired in yet.
+- Accounts are local to the device; they are not synced to PocketBase.
+- The web build is not supported, because `sqflite` has no web backend.
+- Notifications, language selection and backup / sync appear in Settings but
+  are not built yet.
+- The app has not yet been tested end to end on a real phone against a live
+  PocketBase server.
+
+---
 
 ## Contributing
 
-1. Fork the repository
-2. Create a feature branch
-3. Commit your changes
-4. Push to the branch
-5. Create a Pull Request
+1. Create a branch: `git checkout -b feature/my-change`.
+2. Make your change and add or update tests.
+3. Run `flutter analyze` and `flutter test`.
+4. Open a pull request with a short description and screenshots for UI changes.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- Flutter team for the amazing framework.
-- Material Design team for the design system.
-- All contributors who have helped shape this project.
+MIT. See [LICENSE](LICENSE).
