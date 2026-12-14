@@ -14,14 +14,14 @@ class ExpenseDetailsDialog extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _detailRow(Icons.category, 'Category', expense.category),
-          _detailRow(Icons.attach_money, 'Amount', '${expense.amount} ${expense.currency}'),
+          _detailRow(Icons.attach_money, 'Amount', '${expense.amount.toStringAsFixed(2)} ${expense.currency}'),
           _detailRow(Icons.calendar_today, 'Date', expense.date.toLocal().toString().split(' ').first),
           if (expense.notes.isNotEmpty)
             _detailRow(Icons.notes, 'Notes', expense.notes),
           _detailRow(
             Icons.person,
             'Paid by',
-            expense.paidBy ?? 'Self',
+            expense.paidBy.isEmpty ? 'Self' : expense.paidBy,
           ),
         ],
       ),

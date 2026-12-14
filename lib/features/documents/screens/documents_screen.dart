@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
@@ -21,7 +23,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   @override
   void initState() {
     super.initState();
-    _loadDocuments();
+    // Load after the first frame; notifying listeners during build throws.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadDocuments());
   }
 
   Future<void> _loadDocuments() async {
@@ -48,9 +51,20 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       ),
       body: Consumer<DocumentProvider>(
         builder: (context, provider, child) {
-          return RefreshIndicator(
-            onRefresh: _loadDocuments,
-            child: _buildDocumentsList(),
+          return Stack(
+            children: [
+              RefreshIndicator(
+                onRefresh: _loadDocuments,
+                child: _buildDocumentsList(),
+              ),
+              if (_isUploading)
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  child: LinearProgressIndicator(),
+                ),
+            ],
           );
         },
       ),
@@ -119,6 +133,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       'color': _getFileColor(doc.type),
       'id': doc.id,
       'tripId': doc.tripId,
+      'model': doc,
     };
     
     return _buildDocumentCard(displayData);
@@ -179,12 +194,12 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               ),
             ),
             const PopupMenuItem(
-              value: 'share',
+              value: 'rename',
               child: Row(
                 children: [
-                  Icon(Icons.share, size: 20),
+                  Icon(Icons.edit, size: 20),
                   SizedBox(width: 12),
-                  Text('Share'),
+                  Text('Rename'),
                 ],
               ),
             ),
@@ -225,8 +240,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       case 'view':
         _showDocumentPreview(doc);
         break;
-      case 'share':
-        _shareDocument(doc);
+      case 'rename':
+        _renameDocument(doc);
         break;
       case 'delete':
         _deleteDocument(doc);
@@ -248,7 +263,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               color: doc['color'] as Color,
             ),
             const SizedBox(height: 16),
-            Text('Document preview not available in demo mode'),
+            _buildPreview(doc['model'] as Document),
           ],
         ),
         actions: [
@@ -261,32 +276,70 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     );
   }
 
-  void _shareDocument(Map<String, dynamic> doc) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Sharing ${doc['name']} (Demo mode)'),
-        backgroundColor: AppTheme.primaryBlue,
+  Widget _buildPreview(Document model) {
+    final file = File(model.filePath);
+    if (!file.existsSync()) {
+      return const Text('The file is missing from this device.');
+    }
+    if (model.type == 'Image') {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 360),
+        child: InteractiveViewer(child: Image.file(file, fit: BoxFit.contain)),
+      );
+    }
+    return Text('${model.type} • ${_formatFileSize(model.fileSize ?? 0)}');
+  }
+
+  Future<void> _renameDocument(Map<String, dynamic> doc) async {
+    final provider = context.read<DocumentProvider>();
+    final controller = TextEditingController(text: doc['name'] as String);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rename Document'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Name'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: const Text('Save'),
+          ),
+        ],
       ),
     );
+    controller.dispose();
+    if (name != null && name.trim().isNotEmpty && doc['id'] != null) {
+      await provider.renameDocument(doc['id'] as int, name);
+    }
   }
 
   void _deleteDocument(Map<String, dynamic> doc) {
+    final provider = context.read<DocumentProvider>();
+    final messenger = ScaffoldMessenger.of(context);
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Delete Document'),
         content: Text('Are you sure you want to delete "${doc['name']}"?'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await provider.deleteDocument(doc['id'] as int);
+              messenger.showSnackBar(
                 SnackBar(
-                  content: Text('${doc['name']} deleted (Demo mode)'),
+                  content: Text('${doc['name']} deleted'),
                   backgroundColor: AppTheme.error,
                 ),
               );
@@ -342,12 +395,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                     title: 'Choose Photo',
                     subtitle: 'Select from gallery',
                     onTap: () => _addDocument('gallery'),
-                  ),
-                  _buildAddOption(
-                    icon: Icons.folder,
-                    title: 'Browse Files',
-                    subtitle: 'Select any file type',
-                    onTap: () => _addDocument('files'),
                   ),
                   const SizedBox(height: 20),
                 ],
@@ -407,14 +454,34 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     );
   }
 
-  void _addDocument(String source) {
-    Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Adding document from $source (Demo mode)'),
-        backgroundColor: AppTheme.success,
-      ),
-    );
+  Future<void> _addDocument(String source) async {
+    Navigator.pop(context); // close the bottom sheet
+    final provider = context.read<DocumentProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final picked = await _picker.pickImage(
+        source: source == 'camera' ? ImageSource.camera : ImageSource.gallery,
+        imageQuality: 85,
+      );
+      if (picked == null) return; // cancelled
+      setState(() => _isUploading = true);
+      final doc = await provider.addFile(picked.path);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('${doc.description} added'),
+          backgroundColor: AppTheme.success,
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Could not add the document: $e'),
+          backgroundColor: AppTheme.error,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
   }
 
   // Helper methods for document display

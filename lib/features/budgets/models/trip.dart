@@ -46,16 +46,30 @@ class Trip {
         name: map['name'],
         startDate: DateTime.parse(map['startDate']),
         endDate: DateTime.parse(map['endDate']),
-        destinations: List<String>.from(jsonDecode(map['destinations'])),
-        totalBudget: map['totalBudget'],
-        baseCurrency: map['baseCurrency'],
+        destinations: _decodeList(map['destinations']),
+        totalBudget: (map['totalBudget'] as num?)?.toDouble() ?? 0,
+        baseCurrency: map['baseCurrency'] ?? 'USD',
         notes: map['notes'] ?? '',
-        members: List<String>.from(jsonDecode(map['members'])),
+        members: _decodeList(map['members']),
         budget: map['budget'] != null ? (map['budget'] as num).toDouble() : null,
-        travelers: map['travelers'] != null
-            ? List<String>.from(jsonDecode(map['travelers']))
-            : [],
+        travelers: _decodeList(map['travelers']),
       );
+
+  static List<String> _decodeList(dynamic value) {
+    if (value is! String || value.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(value);
+      return decoded is List ? decoded.map((e) => e.toString()).toList() : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// The trip budget. Older versions stored it in two different columns
+  /// (`totalBudget` from Add Trip, `budget` from the Overview edit), so the
+  /// overview often said "Not set" even though a budget was entered.
+  double get effectiveBudget =>
+      totalBudget > 0 ? totalBudget : (budget ?? 0);
 
   Trip copyWith({
     int? id,
@@ -80,8 +94,8 @@ class Trip {
       baseCurrency: baseCurrency ?? this.baseCurrency,
       notes: notes ?? this.notes,
       members: members ?? this.members,
-      budget: budget,
-      travelers: travelers,
+      budget: budget ?? this.budget,
+      travelers: travelers ?? this.travelers,
     );
   }
 }

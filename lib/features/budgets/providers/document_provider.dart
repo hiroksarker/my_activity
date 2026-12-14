@@ -7,7 +7,15 @@ class DocumentProvider with ChangeNotifier {
 
   List<Document> get documents => _documents;
 
-  Future<void> loadDocuments(int tripId) async {
+  int? _tripId;
+
+    Future<void> loadDocuments(int tripId) async {
+    if (_tripId != tripId) {
+      // Don't flash the previous trip's items while loading.
+      _tripId = tripId;
+      _documents = [];
+      notifyListeners();
+    }
     final db = await BudgetsDatabase.instance.database;
     final maps = await db.query('documents', where: 'tripId = ?', whereArgs: [tripId]);
     _documents = maps.map((map) => Document.fromMap(map)).toList();

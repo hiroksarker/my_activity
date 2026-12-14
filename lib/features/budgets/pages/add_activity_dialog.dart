@@ -42,7 +42,7 @@ class _AddActivityDialogState extends State<AddActivityDialog> {
                 prefixIcon: Icon(Icons.event),
               ),
               validator: (value) {
-                if (value == null || value.isEmpty) {
+                if (value == null || value.trim().isEmpty) {
                   return 'Please enter an activity name';
                 }
                 return null;
@@ -65,9 +65,18 @@ class _AddActivityDialogState extends State<AddActivityDialog> {
     );
   }
 
-  void _saveActivity() {
+  Future<void> _saveActivity() async {
     if (_formKey.currentState!.validate()) {
       final activityName = _activityController.text.trim();
+      final provider = context.read<ItineraryProvider>();
+      final exists = provider.items.any(
+          (i) => i.tripId == widget.tripId && i.activity == activityName);
+      if (exists) {
+        // Same name would silently merge into the existing activity.
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('"$activityName" already exists. Add a time slot to it instead.')));
+        return;
+      }
       
       // Create a placeholder item with just the activity name
       final item = ItineraryItem(
@@ -75,12 +84,12 @@ class _AddActivityDialogState extends State<AddActivityDialog> {
         tripId: widget.tripId,
         activity: activityName,
         date: DateTime.now().toString().split(' ')[0],
-        time: '00:00 AM', // Placeholder time
+        time: ItineraryItem.placeholderTime,
         notes: 'Click + to add time slots', // Placeholder note
       );
 
-      context.read<ItineraryProvider>().addItineraryItem(item);
-      Navigator.pop(context);
+      await provider.addItineraryItem(item);
+      if (mounted) Navigator.pop(context);
     }
   }
 } 

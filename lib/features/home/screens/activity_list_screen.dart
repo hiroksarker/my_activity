@@ -324,10 +324,10 @@ class _ActivityListScreenState extends State<ActivityListScreen> with AutomaticK
                   ? Icon(Icons.check_circle, color: statusColors[status])
                   : null,
               onTap: () {
-                context.read<ActivityProvider>().updateActivityStatus(
-                      activity.id,
-                      status,
-                    );
+                context
+                    .read<ActivityProvider>()
+                    .updateActivityStatus(activity.id, status)
+                    .catchError((_) {});
                 Navigator.pop(context);
               },
             );
@@ -362,7 +362,10 @@ class _ActivityListScreenState extends State<ActivityListScreen> with AutomaticK
           ),
           FilledButton(
             onPressed: () {
-              context.read<ActivityProvider>().deleteActivity(activity.id);
+              context
+                  .read<ActivityProvider>()
+                  .deleteActivity(activity.id)
+                  .catchError((_) {});
               Navigator.pop(context);
             },
             style: FilledButton.styleFrom(
@@ -670,12 +673,20 @@ class ActivitySearchDelegate extends SearchDelegate<String> {
       );
     }
 
-    return FutureBuilder<List<Activity>>(
-      future: _provider.searchActivities(query),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
+    // Rebuild when activities change, so edits and deletes made from the
+    // results show up without leaving the search page.
+    return ListenableBuilder(
+      listenable: _provider,
+      builder: (context, _) {
+        final snapshot = AsyncSnapshot<List<Activity>>.withData(
+          ConnectionState.done,
+          _provider.activities.where((a) {
+            final q = query.toLowerCase();
+            return a.title.toLowerCase().contains(q) ||
+                a.description.toLowerCase().contains(q) ||
+                a.category.toLowerCase().contains(q);
+          }).toList(),
+        );
 
         if (snapshot.hasError) {
           return Center(
@@ -732,22 +743,10 @@ class ActivitySearchDelegate extends SearchDelegate<String> {
               padding: const EdgeInsets.only(bottom: 8),
               child: ActivityCard(
                 activity: activity,
-                onStatusChange: () {
-                  close(context, '');
-                  _showStatusDialog(context, activity);
-                },
-                onEdit: () {
-                  close(context, '');
-                  _showEditDialog(context, activity);
-                },
-                onDelete: () {
-                  close(context, '');
-                  _showDeleteDialog(context, activity);
-                },
-                onTap: () {
-                  close(context, '');
-                  _showActivityDetails(context, activity);
-                },
+                onStatusChange: () => _showStatusDialog(context, activity),
+                onEdit: () => _showEditDialog(context, activity),
+                onDelete: () => _showDeleteDialog(context, activity),
+                onTap: () => _showActivityDetails(context, activity),
               ),
             );
           },
@@ -801,10 +800,9 @@ class ActivitySearchDelegate extends SearchDelegate<String> {
                   ? Icon(Icons.check_circle, color: statusColors[status])
                   : null,
               onTap: () {
-                _provider.updateActivityStatus(
-                  activity.id,
-                  status,
-                );
+                _provider
+                    .updateActivityStatus(activity.id, status)
+                    .catchError((_) {});
                 Navigator.pop(context);
               },
             );
@@ -839,7 +837,7 @@ class ActivitySearchDelegate extends SearchDelegate<String> {
           ),
           FilledButton(
             onPressed: () {
-              _provider.deleteActivity(activity.id);
+              _provider.deleteActivity(activity.id).catchError((_) {});
               Navigator.pop(context);
             },
             style: FilledButton.styleFrom(

@@ -9,6 +9,9 @@ import '../../budgets/pages/budgets_list_page.dart';
 import '../../daily_explorer/screens/daily_dashboard_screen.dart';
 import '../../calendar/pages/calendar_page.dart';
 import '../../../core/theme/app_theme.dart';
+import 'package:image_picker/image_picker.dart';
+import '../widgets/activity_form_dialog.dart';
+import '../../documents/providers/document_provider.dart' as library_docs;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -367,88 +370,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // Navigation item for Explorer
-  Widget _buildNavItem({
-    required IconData icon,
-    required String label,
-    required bool isActive,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: isActive ? AppTheme.primaryBlue.withOpacity(0.1) : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              color: isActive ? AppTheme.primaryBlue : AppTheme.textSecondary,
-              size: 24,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
-                color: isActive ? AppTheme.primaryBlue : AppTheme.textSecondary,
-                fontSize: 12,
-                fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   // Add buttons for other features
-  Widget _buildAddButton({
-    required IconData icon,
-    required String label,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: color.withOpacity(0.3),
-            width: 1,
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              color: color,
-              size: 20,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
-                color: color,
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   // Context-specific action methods
   void _showExplorerActions(BuildContext context) {
     showModalBottomSheet(
@@ -500,10 +422,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: Colors.purple,
                         onTap: () {
                           Navigator.pop(context);
-                          // TODO: Open camera
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Camera feature coming soon!')),
-                          );
+                          _capturePhoto(this.context);
                         },
                       ),
                       _buildActionButton(
@@ -513,9 +432,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: Colors.red,
                         onTap: () {
                           Navigator.pop(context);
-                          // TODO: Add location
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Location feature coming soon!')),
+                            const SnackBar(
+                                content: Text('GPS is turned off in this version. '
+                                    'Set HOME_LATITUDE / HOME_LONGITUDE in .env.')),
                           );
                         },
                       ),
@@ -526,10 +446,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: Colors.orange,
                         onTap: () {
                           Navigator.pop(context);
-                          // TODO: Add quick note
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Quick note feature coming soon!')),
-                          );
+                          _showAddEventDialog(this.context);
                         },
                       ),
                     ],
@@ -544,48 +461,53 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showAddTaskDialog(BuildContext context) {
-    Navigator.pushNamed(context, '/form-demo').then((_) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Task added successfully!'),
-          backgroundColor: Colors.blue,
-        ),
-      );
-    });
-  }
-
-  void _showAddExpenseDialog(BuildContext context) {
-    Navigator.pushNamed(context, '/form-demo').then((_) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Expense added successfully!'),
-          backgroundColor: Colors.green,
-        ),
-      );
-    });
-  }
-
-  void _showAddBudgetDialog(BuildContext context) {
-    Navigator.pushNamed(context, '/form-demo').then((_) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Trip/Budget added successfully!'),
+  Widget? _buildContextualFAB(BuildContext context) {
+    // Tasks, Finances and Budgets have their own add buttons inside the tab.
+    // A second button here overlapped them and opened '/form-demo', a route
+    // that does not exist, so tapping it crashed (after "added successfully").
+    switch (_selectedIndex) {
+      case 0: // Explorer - Show camera/capture button
+        return FloatingActionButton(
+          onPressed: () => _showExplorerActions(context),
+          backgroundColor: Colors.purple,
+          tooltip: 'Capture Activity',
+          child: const Icon(Icons.camera_alt),
+        );
+      case 4: // Calendar - Show add event button
+        return FloatingActionButton(
+          onPressed: () => _showAddEventDialog(context),
           backgroundColor: Colors.orange,
-        ),
-      );
-    });
+          tooltip: 'Add Event',
+          child: const Icon(Icons.event),
+        );
+      default:
+        return null;
+    }
   }
 
   void _showAddEventDialog(BuildContext context) {
-    Navigator.pushNamed(context, '/form-demo').then((_) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Event added successfully!'),
-          backgroundColor: Colors.orange,
-        ),
+    showDialog(
+      context: context,
+      builder: (_) => const ActivityFormDialog(),
+    );
+  }
+
+  Future<void> _capturePhoto(BuildContext context) async {
+    final docs = context.read<library_docs.DocumentProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final picked = await ImagePicker()
+          .pickImage(source: ImageSource.camera, imageQuality: 85);
+      if (picked == null) return;
+      final doc = await docs.addFile(picked.path);
+      messenger.showSnackBar(
+        SnackBar(content: Text('Saved ${doc.description} to Documents')),
       );
-    });
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Could not take a photo: $e')),
+      );
+    }
   }
 
   Widget _buildActionButton(
@@ -639,225 +561,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget? _buildContextualFAB(BuildContext context) {
-    switch (_selectedIndex) {
-      case 0: // Explorer - Show camera/capture button
-        return FloatingActionButton(
-          onPressed: () => _showExplorerActions(context),
-          backgroundColor: Colors.purple,
-          child: const Icon(Icons.camera_alt),
-          tooltip: 'Capture Activity',
-        );
-      case 1: // Tasks - Show add task button
-        return FloatingActionButton(
-          onPressed: () => _showAddTaskDialog(context),
-          backgroundColor: AppTheme.primaryBlue,
-          child: const Icon(Icons.add_task),
-          tooltip: 'Add Task',
-        );
-      case 2: // Finances - Show add expense button
-        return FloatingActionButton(
-          onPressed: () => _showAddExpenseDialog(context),
-          backgroundColor: AppTheme.success,
-          child: const Icon(Icons.attach_money),
-          tooltip: 'Add Expense',
-        );
-      case 3: // Budgets - Show add trip/budget button
-        return FloatingActionButton(
-          onPressed: () => _showAddBudgetDialog(context),
-          backgroundColor: AppTheme.accent,
-          child: const Icon(Icons.flight_takeoff),
-          tooltip: 'Plan Trip',
-        );
-      case 4: // Calendar - Show add event button
-        return FloatingActionButton(
-          onPressed: () => _showAddEventDialog(context),
-          backgroundColor: Colors.orange,
-          child: const Icon(Icons.event),
-          tooltip: 'Add Event',
-        );
-      default:
-        return null;
-    }
-  }
-
-  void _showQuickActionsBottomSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (context) => Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Handle bar
-            Container(
-              margin: const EdgeInsets.only(top: 12),
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.grey[300],
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Quick Actions',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Choose an action to get started',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppTheme.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  
-                  // Quick Action Grid
-                  GridView.count(
-                    shrinkWrap: true,
-                    crossAxisCount: 3,
-                    crossAxisSpacing: 16,
-                    mainAxisSpacing: 16,
-                    childAspectRatio: 1.1,
-                    children: [
-                      _buildQuickActionItem(
-                        context,
-                        icon: Icons.add_task,
-                        label: 'Add Task',
-                        color: AppTheme.primaryBlue,
-                        onTap: () {
-                          Navigator.pop(context);
-                          setState(() => _selectedIndex = 1);
-                          // TODO: Show add task dialog
-                        },
-                      ),
-                      _buildQuickActionItem(
-                        context,
-                        icon: Icons.attach_money,
-                        label: 'Add Expense',
-                        color: AppTheme.success,
-                        onTap: () {
-                          Navigator.pop(context);
-                          setState(() => _selectedIndex = 2);
-                          // TODO: Show add expense dialog
-                        },
-                      ),
-                      _buildQuickActionItem(
-                        context,
-                        icon: Icons.flight_takeoff,
-                        label: 'Plan Trip',
-                        color: AppTheme.accent,
-                        onTap: () {
-                          Navigator.pop(context);
-                          setState(() => _selectedIndex = 3);
-                          // TODO: Show add trip dialog
-                        },
-                      ),
-                      _buildQuickActionItem(
-                        context,
-                        icon: Icons.camera_alt,
-                        label: 'Capture',
-                        color: Colors.purple,
-                        onTap: () {
-                          Navigator.pop(context);
-                          setState(() => _selectedIndex = 0);
-                          // TODO: Open camera for Daily Explorer
-                        },
-                      ),
-                      _buildQuickActionItem(
-                        context,
-                        icon: Icons.event,
-                        label: 'Add Event',
-                        color: Colors.orange,
-                        onTap: () {
-                          Navigator.pop(context);
-                          setState(() => _selectedIndex = 4);
-                          // TODO: Show add event dialog
-                        },
-                      ),
-                      _buildQuickActionItem(
-                        context,
-                        icon: Icons.design_services,
-                        label: 'Form Demo',
-                        color: Colors.indigo,
-                        onTap: () {
-                          Navigator.pop(context);
-                          Navigator.pushNamed(context, '/form-demo');
-                        },
-                      ),
-                    ],
-                  ),
-                  
-                  const SizedBox(height: 20),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildQuickActionItem(
-    BuildContext context, {
-    required IconData icon,
-    required String label,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: color.withOpacity(0.2),
-            width: 1,
-          ),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: color.withOpacity(0.2),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                icon,
-                color: color,
-                size: 24,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: color,
-                fontWeight: FontWeight.w600,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class TaskTile extends StatelessWidget {

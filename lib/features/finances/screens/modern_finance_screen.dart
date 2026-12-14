@@ -31,6 +31,12 @@ class _ModernFinanceScreenState extends State<ModernFinanceScreen> with Automati
   @override
   bool get wantKeepAlive => true;
 
+  /// True once the user picked a range; otherwise the range is always
+  /// "the last 30 days up to today". The old code fixed the end date when the
+  /// screen opened, so transactions added later never showed up.
+  bool _customRange = false;
+  TransactionProvider? _provider;
+
   @override
   void initState() {
     super.initState();
@@ -38,12 +44,46 @@ class _ModernFinanceScreenState extends State<ModernFinanceScreen> with Automati
     _endDate = DateTime.now();
     // Load data immediately when screen initializes
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // Reload whenever transactions are added, edited or deleted anywhere.
+      _provider = context.read<TransactionProvider>()
+        ..addListener(_onTransactionsChanged);
       _loadFinanceData();
     });
   }
 
+  int _lastCount = -1;
+  DateTime? _lastUpdated;
+
+  void _onTransactionsChanged() {
+    final provider = _provider;
+    if (provider == null || provider.isLoading) return;
+    final latest = provider.transactions.isEmpty
+        ? null
+        : provider.transactions
+            .map((t) => t.updatedAt)
+            .reduce((a, b) => a.isAfter(b) ? a : b);
+    if (provider.transactions.length == _lastCount && latest == _lastUpdated) {
+      return;
+    }
+    _lastCount = provider.transactions.length;
+    _lastUpdated = latest;
+    _loadFinanceData();
+  }
+
+  @override
+  void dispose() {
+    _provider?.removeListener(_onTransactionsChanged);
+    super.dispose();
+  }
+
   Future<void> _loadFinanceData() async {
+    if (!mounted) return;
     final provider = context.read<TransactionProvider>();
+    if (!_customRange) {
+      _endDate = DateTime.now();
+      _startDate = _endDate.subtract(const Duration(days: 30));
+    }
     try {
       final results = await Future.wait([
         provider.getNetIncome(_startDate, _endDate),
@@ -454,6 +494,7 @@ class _ModernFinanceScreenState extends State<ModernFinanceScreen> with Automati
       setState(() {
         _startDate = picked.start;
         _endDate = picked.end;
+        _customRange = true;
       });
       // Refresh data with new date range
       await _loadFinanceData();

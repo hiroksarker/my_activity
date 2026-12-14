@@ -45,13 +45,18 @@ class Expense {
         id: map['id'],
         tripId: map['tripId'],
         category: map['category'],
-        amount: map['amount'],
+        amount: (map['amount'] as num).toDouble(),
         date: DateTime.parse(map['date']),
         currency: map['currency'],
         notes: map['notes'] ?? '',
         photoPath: map['photoPath'],
-        paidBy: map['paidBy'],
-        sharedWith: List<String>.from(jsonDecode(map['sharedWith'])),
+        paidBy: (map['paidBy'] as String?)?.isNotEmpty == true
+            ? map['paidBy'] as String
+            : 'Self',
+        sharedWith: map['sharedWith'] is String &&
+                (map['sharedWith'] as String).isNotEmpty
+            ? List<String>.from(jsonDecode(map['sharedWith'] as String))
+            : <String>[],
         isSettled: map['isSettled'] == 1,
       );
 }

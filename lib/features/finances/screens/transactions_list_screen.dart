@@ -57,7 +57,7 @@ class TransactionsListScreen extends StatelessWidget {
                 title: Text(transaction.title),
                 subtitle: Text(transaction.category),
                 trailing: Text(
-                  NumberFormat.currency(symbol: '\$').format(transaction.amount),
+                  NumberFormat.currency(symbol: '\$').format(transaction.amount.abs()),
                   style: TextStyle(
                     color: transaction.type == TransactionType.expense
                         ? Colors.red

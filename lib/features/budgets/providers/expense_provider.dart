@@ -7,7 +7,15 @@ class ExpenseProvider with ChangeNotifier {
 
   List<Expense> get expenses => _expenses;
 
-  Future<void> loadExpenses(int tripId) async {
+  int? _tripId;
+
+    Future<void> loadExpenses(int tripId) async {
+    if (_tripId != tripId) {
+      // Don't flash the previous trip's items while loading.
+      _tripId = tripId;
+      _expenses = [];
+      notifyListeners();
+    }
     final db = await BudgetsDatabase.instance.database;
     final maps = await db.query('expenses', where: 'tripId = ?', whereArgs: [tripId], orderBy: 'date DESC');
     _expenses = maps.map((map) => Expense.fromMap(map)).toList();

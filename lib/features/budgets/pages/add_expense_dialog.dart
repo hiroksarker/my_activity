@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/expense.dart';
 import '../providers/expense_provider.dart';
+import '../providers/trip_provider.dart';
 
 class AddExpenseDialog extends StatefulWidget {
   final int tripId;
@@ -44,13 +45,19 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
               TextFormField(
                 decoration: InputDecoration(labelText: 'Amount'),
                 keyboardType: TextInputType.number,
-                validator: (v) => v == null || double.tryParse(v) == null ? 'Enter a number' : null,
-                onSaved: (v) => amount = double.parse(v!),
+                validator: (v) {
+                  final value = double.tryParse(v?.trim() ?? '');
+                  if (value == null) return 'Enter a number';
+                  if (value <= 0) return 'Amount must be more than 0';
+                  return null;
+                },
+                onSaved: (v) => amount = double.parse(v!.trim()),
               ),
               TextFormField(
                 decoration: InputDecoration(labelText: 'Currency'),
-                initialValue: 'USD',
-                onSaved: (v) => currency = v ?? 'USD',
+                // Default to the trip's currency so it counts toward the budget.
+                initialValue: context.read<TripProvider>().getTripById(widget.tripId)?.baseCurrency ?? 'USD',
+                onSaved: (v) => currency = (v == null || v.trim().isEmpty) ? 'USD' : v.trim().toUpperCase(),
               ),
               TextFormField(
                 decoration: InputDecoration(labelText: 'Notes'),
@@ -110,19 +117,19 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
               _formKey.currentState!.save();
               final expense = Expense(
                 tripId: widget.tripId,
-                category: category,
+                category: category.trim(),
                 amount: amount,
                 date: date,
                 currency: currency,
                 notes: notes,
-                paidBy: _paidBy == 'Self' ? '' : _paidByController.text,
+                paidBy: _paidBy == 'Self' ? 'Self' : _paidByController.text.trim(),
                 sharedWith: [],
                 isSettled: false,
                 photoPath: null,
                 id: null,
               );
               await context.read<ExpenseProvider>().addExpense(expense);
-              Navigator.pop(context);
+              if (context.mounted) Navigator.pop(context);
             }
           },
           child: Text('Add'),

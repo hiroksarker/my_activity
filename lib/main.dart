@@ -22,6 +22,8 @@ import 'features/finances/providers/transaction_provider.dart';
 import 'features/auth/providers/auth_provider.dart';
 import 'features/profile/providers/user_provider.dart';
 import 'features/daily_explorer/providers/daily_explorer_provider.dart';
+import 'features/documents/providers/document_provider.dart' as library_docs;
+import 'features/settings/providers/theme_provider.dart';
 import 'features/daily_explorer/screens/daily_dashboard_screen.dart';
 import 'features/documents/screens/documents_screen.dart';
 import 'features/home/screens/analytics_screen.dart';
@@ -64,6 +66,9 @@ void main() async {
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => UserProvider()),
         ChangeNotifierProvider(create: (_) => DailyExplorerProvider()),
+        // Documents screen (separate from the per-trip documents above).
+        ChangeNotifierProvider(create: (_) => library_docs.DocumentProvider()),
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
       ],
       child: const MyApp(),
     ),
@@ -102,7 +107,7 @@ class MyApp extends StatelessWidget {
       title: 'My Activity',
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.system,
+      themeMode: context.watch<ThemeProvider>().mode,
       home: ModernBackground(
         child: const HomeScreen(),
       ),

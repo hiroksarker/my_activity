@@ -57,7 +57,7 @@ class _EditTransactionDialogState extends State<EditTransactionDialog> {
   Future<void> _submitForm() async {
     if (!_formKey.currentState!.validate()) return;
 
-    final amount = double.parse(_amountController.text);
+    final amount = double.parse(_amountController.text.trim()).abs();
 
     try {
       final updatedTransaction = widget.transaction.copyWith(
@@ -120,7 +120,7 @@ class _EditTransactionDialogState extends State<EditTransactionDialog> {
                   if (value == null || value.isEmpty) {
                     return 'Please enter an amount';
                   }
-                  if (double.tryParse(value) == null) {
+                  if (double.tryParse(value.trim()) == null || double.parse(value.trim()) <= 0) {
                     return 'Please enter a valid number';
                   }
                   return null;

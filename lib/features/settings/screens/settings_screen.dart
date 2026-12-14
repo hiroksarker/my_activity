@@ -1,5 +1,8 @@
+import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
+import '../providers/theme_provider.dart';
 import 'documentation_screen.dart';
+import '../../profile/pages/profile_page.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/modern_card.dart';
 
@@ -28,7 +31,10 @@ class SettingsScreen extends StatelessWidget {
                 icon: Icons.person,
                 title: 'Profile',
                 subtitle: 'Manage your profile information',
-                onTap: () => _showComingSoon(context, 'Profile'),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ProfilePage()),
+                ),
               ),
               _buildSettingItem(
                 context,
@@ -246,49 +252,31 @@ class SettingsScreen extends StatelessWidget {
   }
 
   void _showThemeDialog(BuildContext context) {
+    final themeProvider = context.read<ThemeProvider>();
+    const options = [
+      (ThemeMode.system, Icons.brightness_auto, 'System Default'),
+      (ThemeMode.light, Icons.light_mode, 'Light Theme'),
+      (ThemeMode.dark, Icons.dark_mode, 'Dark Theme'),
+    ];
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Choose Theme'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: const Icon(Icons.brightness_auto),
-              title: const Text('System Default'),
-              onTap: () {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Theme set to System Default'),
-                  ),
-                );
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.light_mode),
-              title: const Text('Light Theme'),
-              onTap: () {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Theme set to Light'),
-                  ),
-                );
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.dark_mode),
-              title: const Text('Dark Theme'),
-              onTap: () {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Theme set to Dark'),
-                  ),
-                );
-              },
-            ),
+            for (final (mode, icon, label) in options)
+              ListTile(
+                leading: Icon(icon),
+                title: Text(label),
+                trailing: themeProvider.mode == mode
+                    ? const Icon(Icons.check, color: Colors.green)
+                    : null,
+                onTap: () {
+                  themeProvider.setMode(mode);
+                  Navigator.pop(dialogContext);
+                },
+              ),
           ],
         ),
       ),

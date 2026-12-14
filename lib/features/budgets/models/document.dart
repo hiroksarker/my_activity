@@ -26,6 +26,6 @@ class Document {
         tripId: map['tripId'],
         type: map['type'],
         filePath: map['filePath'],
-        description: map['description'],
+        description: map['description'] ?? '',
       );
 }

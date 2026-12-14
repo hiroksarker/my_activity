@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/trip.dart';
 import '../db/budgets_database.dart';
+import 'itinerary_provider.dart';
 
 class TripProvider with ChangeNotifier {
   List<Trip> _trips = [];
@@ -31,9 +32,25 @@ class TripProvider with ChangeNotifier {
     await loadTrips();
   }
 
+  /// Deletes a trip and everything that belongs to it.
   Future<void> deleteTrip(int id) async {
     final db = await BudgetsDatabase.instance.database;
-    await db.delete('trips', where: 'id = ?', whereArgs: [id]);
+    await db.transaction((txn) async {
+      for (final table in const [
+        'expenses',
+        'documents',
+        'itinerary_items',
+        'packing_items',
+        'journal_entries',
+        'trip_info',
+        'gallery_photos',
+      ]) {
+        await txn.delete(table, where: 'tripId = ?', whereArgs: [id]);
+      }
+      await txn.delete('trips', where: 'id = ?', whereArgs: [id]);
+    });
+    // The itinerary tab keeps its rows in a separate database.
+    await ItineraryProvider.deleteForTrip(id);
     await loadTrips();
   }
 

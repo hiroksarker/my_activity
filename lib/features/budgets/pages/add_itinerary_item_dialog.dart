@@ -7,10 +7,14 @@ class AddItineraryItemDialog extends StatefulWidget {
   final int tripId;
   final String activityName; // Required: the activity to add time slots to
 
+  /// When set, the dialog edits this time slot instead of adding one.
+  final ItineraryItem? existingItem;
+
   const AddItineraryItemDialog({
     Key? key,
     required this.tripId,
     required this.activityName,
+    this.existingItem,
   }) : super(key: key);
 
   @override
@@ -30,12 +34,27 @@ class _AddItineraryItemDialogState extends State<AddItineraryItemDialog> {
     super.initState();
     _time = '09:00 AM';
     _notes = '';
+    final existing = widget.existingItem;
+    if (existing != null) {
+      _notes = existing.notes;
+      final minutes = existing.minutesOfDay;
+      if (minutes >= 0) {
+        final hour24 = minutes ~/ 60;
+        _selectedAmPm = hour24 >= 12 ? 'PM' : 'AM';
+        _selectedHour = hour24 % 12 == 0 ? 12 : hour24 % 12;
+        // Snap to the minute choices offered by the dropdown.
+        _selectedMinute = ((minutes % 60) ~/ 15) * 15;
+      }
+      _time = _formatTime();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text('Add Time Slot to ${widget.activityName}'),
+      title: Text(widget.existingItem == null
+          ? 'Add Time Slot to ${widget.activityName}'
+          : 'Edit Time Slot'),
       content: SingleChildScrollView(
         child: Form(
           key: _formKey,
@@ -128,7 +147,7 @@ class _AddItineraryItemDialogState extends State<AddItineraryItemDialog> {
                 ),
                 maxLines: 3,
                 validator: (value) {
-                  if (value == null || value.isEmpty) {
+                  if (value == null || value.trim().isEmpty) {
                     return 'Please enter some details';
                   }
                   return null;
@@ -146,16 +165,17 @@ class _AddItineraryItemDialogState extends State<AddItineraryItemDialog> {
         ),
         ElevatedButton(
           onPressed: _saveTimeSlot,
-          child: const Text('Add Time Slot'),
+          child: Text(widget.existingItem == null ? 'Add Time Slot' : 'Save'),
         ),
       ],
     );
   }
 
+  String _formatTime() =>
+      '${_selectedHour.toString().padLeft(2, '0')}:${_selectedMinute.toString().padLeft(2, '0')} $_selectedAmPm';
+
   void _updateTimeString() {
-    setState(() {
-      _time = '${_selectedHour.toString().padLeft(2, '0')}:${_selectedMinute.toString().padLeft(2, '0')} $_selectedAmPm';
-    });
+    _time = _formatTime();
   }
 
   void _saveTimeSlot() async {
@@ -164,13 +184,20 @@ class _AddItineraryItemDialogState extends State<AddItineraryItemDialog> {
       
       try {
         final provider = context.read<ItineraryProvider>();
+        final existing = widget.existingItem;
+        if (existing != null) {
+          await provider.updateItineraryItem(
+              existing.copyWith(time: _time, notes: _notes.trim()));
+          if (mounted) Navigator.pop(context);
+          return;
+        }
         final item = ItineraryItem(
           id: DateTime.now().millisecondsSinceEpoch,
           tripId: widget.tripId,
           activity: widget.activityName,
           date: '', // No date needed
           time: _time,
-          notes: _notes,
+          notes: _notes.trim(),
         );
 
         await provider.addItineraryItem(item);

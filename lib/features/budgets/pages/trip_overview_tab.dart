@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/trip.dart';
+import '../models/trip_budget_summary.dart';
+import '../providers/expense_provider.dart';
 import '../providers/trip_provider.dart';
 import '../../../widgets/confirmation_dialog.dart';
 
@@ -127,11 +129,15 @@ class TripOverviewTab extends StatelessWidget {
                             const Text('Budget:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                             const SizedBox(width: 6),
                             Text(
-                              trip.budget != null ? '\$${trip.budget!.toStringAsFixed(2)}' : 'Not set',
+                              trip.effectiveBudget > 0
+                                  ? '${trip.effectiveBudget.toStringAsFixed(2)} ${trip.baseCurrency}'
+                                  : 'Not set',
                               style: const TextStyle(fontSize: 16),
                             ),
                           ],
                         ),
+                        const SizedBox(height: 14),
+                        _BudgetProgress(trip: trip),
                         const SizedBox(height: 14),
                         Row(
                           children: [
@@ -199,13 +205,18 @@ class TripOverviewTab extends StatelessWidget {
   void _showEditTripDialog(BuildContext context, Trip trip) {
     final nameController = TextEditingController(text: trip.name);
     final notesController = TextEditingController(text: trip.notes);
-    final budgetController = TextEditingController(text: trip.budget?.toString() ?? '');
+    final budgetController = TextEditingController(
+        text: trip.effectiveBudget > 0 ? trip.effectiveBudget.toString() : '');
+    // Grab these before the dialog opens; the dialog's context is unusable
+    // after it is popped.
+    final tripProvider = context.read<TripProvider>();
+    final messenger = ScaffoldMessenger.of(context);
     final travelersController = TextEditingController(text: trip.travelers?.join(', ') ?? '');
     final destinationsController = TextEditingController(text: trip.destinations.join(', '));
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Edit Trip'),
         content: SingleChildScrollView(
           child: Column(
@@ -238,21 +249,31 @@ class TripOverviewTab extends StatelessWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () async {
+              final name = nameController.text.trim();
+              final budgetText = budgetController.text.trim();
+              final newBudget =
+                  budgetText.isEmpty ? 0.0 : double.tryParse(budgetText);
+              if (name.isEmpty || newBudget == null || newBudget < 0) {
+                messenger.showSnackBar(const SnackBar(
+                    content: Text('Enter a name and a valid budget')));
+                return;
+              }
               final updatedTrip = trip.copyWith(
-                name: nameController.text,
+                name: name,
                 destinations: destinationsController.text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList(),
-                budget: budgetController.text.isNotEmpty ? double.tryParse(budgetController.text) : null,
+                totalBudget: newBudget,
+                budget: newBudget,
                 travelers: travelersController.text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList(),
                 notes: notesController.text,
               );
-              await Provider.of<TripProvider>(context, listen: false).updateTrip(updatedTrip);
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Trip updated!')));
+              await tripProvider.updateTrip(updatedTrip);
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
+              messenger.showSnackBar(const SnackBar(content: Text('Trip updated!')));
             },
             child: const Text('Save'),
           ),
@@ -262,19 +283,83 @@ class TripOverviewTab extends StatelessWidget {
   }
 
   void _showDeleteTripDialog(BuildContext context, Trip trip) {
+    // The confirmation dialog closes itself before onConfirm runs, so using
+    // its context afterwards threw and the trip was never deleted.
+    final tripProvider = context.read<TripProvider>();
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     showDialog(
       context: context,
-      builder: (context) => ConfirmationDialog(
+      builder: (_) => ConfirmationDialog(
         title: 'Delete Trip',
         content: 'Are you sure you want to delete this trip? This action cannot be undone.',
         icon: Icons.delete_rounded,
         iconColor: Colors.red,
         onConfirm: () async {
-          await Provider.of<TripProvider>(context, listen: false).deleteTrip(trip.id!);
-          Navigator.of(context).popUntil((route) => route.isFirst);
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Trip deleted.')));
+          await tripProvider.deleteTrip(trip.id!);
+          navigator.pop(); // leave the deleted trip's page
+          messenger.showSnackBar(const SnackBar(content: Text('Trip deleted.')));
         },
       ),
+    );
+  }
+}
+
+/// Spent vs budget for a trip. Only expenses in the trip's currency are
+/// counted, because there are no exchange rates yet.
+class _BudgetProgress extends StatefulWidget {
+  final Trip trip;
+  const _BudgetProgress({required this.trip});
+
+  @override
+  State<_BudgetProgress> createState() => _BudgetProgressState();
+}
+
+class _BudgetProgressState extends State<_BudgetProgress> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.trip.id != null) {
+        context.read<ExpenseProvider>().loadExpenses(widget.trip.id!);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final trip = widget.trip;
+    final summary = TripBudgetSummary.from(
+      trip,
+      context.watch<ExpenseProvider>().expenses.where((e) => e.tripId == trip.id),
+    );
+    final color = summary.isOverBudget ? Colors.red : Colors.green[700]!;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Spent: ${summary.spent.toStringAsFixed(2)} ${trip.baseCurrency}'
+          '${summary.hasBudget ? (summary.isOverBudget ? '  (${(-summary.remaining).toStringAsFixed(2)} over budget)' : '  (${summary.remaining.toStringAsFixed(2)} left)') : ''}',
+          style: TextStyle(fontSize: 15, color: color, fontWeight: FontWeight.w600),
+        ),
+        if (summary.hasBudget) ...[
+          const SizedBox(height: 8),
+          LinearProgressIndicator(
+            value: summary.usedFraction.clamp(0.0, 1.0),
+            minHeight: 8,
+            backgroundColor: Colors.grey[200],
+            valueColor: AlwaysStoppedAnimation<Color>(color),
+          ),
+        ],
+        if (summary.otherCurrencyCount > 0) ...[
+          const SizedBox(height: 6),
+          Text(
+            '${summary.otherCurrencyCount} expense(s) in other currencies not counted',
+            style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+          ),
+        ],
+      ],
     );
   }
 }

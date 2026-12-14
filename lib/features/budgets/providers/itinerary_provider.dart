@@ -9,24 +9,38 @@ class ItineraryProvider with ChangeNotifier {
 
   List<ItineraryItem> get items => _items;
 
-  Future<void> initialize() async {
-    _database = await openDatabase(
-      join(await getDatabasesPath(), 'itinerary.db'),
-      version: 1,
-      onCreate: (db, version) async {
-        await db.execute('''
-          CREATE TABLE itinerary_items(
-            id INTEGER PRIMARY KEY,
-            tripId INTEGER NOT NULL,
-            activity TEXT NOT NULL,
-            date TEXT NOT NULL,
-            time TEXT NOT NULL,
-            notes TEXT NOT NULL,
-            sortOrder INTEGER DEFAULT 0
-          )
-        ''');
-      },
-    );
+  static Future<Database> _open() async => openDatabase(
+        join(await getDatabasesPath(), 'itinerary.db'),
+        version: 1,
+        onCreate: _create,
+      );
+
+  static Future<void> _create(Database db, int version) async {
+    await db.execute('''
+      CREATE TABLE itinerary_items(
+        id INTEGER PRIMARY KEY,
+        tripId INTEGER NOT NULL,
+        activity TEXT NOT NULL,
+        date TEXT NOT NULL,
+        time TEXT NOT NULL,
+        notes TEXT NOT NULL,
+        sortOrder INTEGER DEFAULT 0
+      )
+    ''');
+  }
+
+  /// Removes every itinerary row of a deleted trip.
+  static Future<void> deleteForTrip(int tripId) async {
+    final db = await _open();
+    await db.delete('itinerary_items', where: 'tripId = ?', whereArgs: [tripId]);
+  }
+
+  Future<void>? _opening;
+
+  Future<void> initialize() => _opening ??= _initialize();
+
+  Future<void> _initialize() async {
+    _database = await _open();
   }
 
   Future<void> loadItinerary(int tripId) async {
@@ -36,10 +50,15 @@ class ItineraryProvider with ChangeNotifier {
       'itinerary_items',
       where: 'tripId = ?',
       whereArgs: [tripId],
-      orderBy: 'activity, date, time',
+      orderBy: 'activity, date',
     );
 
-    _items = maps.map((map) => ItineraryItem.fromMap(map)).toList();
+    _items = maps.map((map) => ItineraryItem.fromMap(map)).toList()
+      ..sort((a, b) {
+        final byActivity = a.activity.compareTo(b.activity);
+        if (byActivity != 0) return byActivity;
+        return a.minutesOfDay.compareTo(b.minutesOfDay);
+      });
     notifyListeners();
   }
 
@@ -78,6 +97,29 @@ class ItineraryProvider with ChangeNotifier {
       print('Error updating itinerary item: $e');
       rethrow;
     }
+  }
+
+  /// Renames an activity (all of its rows).
+  Future<void> renameActivity(int tripId, String from, String to) async {
+    if (_database == null) await initialize();
+    await _database!.update(
+      'itinerary_items',
+      {'activity': to},
+      where: 'tripId = ? AND activity = ?',
+      whereArgs: [tripId, from],
+    );
+    await loadItinerary(tripId);
+  }
+
+  /// Deletes an activity together with all of its time slots.
+  Future<void> deleteActivity(int tripId, String activity) async {
+    if (_database == null) await initialize();
+    await _database!.delete(
+      'itinerary_items',
+      where: 'tripId = ? AND activity = ?',
+      whereArgs: [tripId, activity],
+    );
+    await loadItinerary(tripId);
   }
 
   Future<void> deleteItineraryItem(int id, int tripId) async {

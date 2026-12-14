@@ -37,9 +37,27 @@ class ItineraryItem {
       activity: map['activity'],
       date: map['date'],
       time: map['time'],
-      notes: map['notes'],
+      notes: map['notes'] ?? '',
       sortOrder: map['sortOrder'] ?? 0,
     );
+  }
+
+  /// Placeholder row that only carries the activity name.
+  static const placeholderTime = '00:00 AM';
+
+  bool get isPlaceholder => time == placeholderTime;
+
+  /// Minutes since midnight for a "hh:mm AM" time, for correct sorting.
+  /// Sorting the text put "01:00 PM" before "09:00 AM".
+  int get minutesOfDay => parseMinutes(time);
+
+  static int parseMinutes(String value) {
+    final match =
+        RegExp(r'^\s*(\d{1,2}):(\d{2})\s*([AaPp][Mm])\s*$').firstMatch(value);
+    if (match == null) return -1;
+    var hour = int.parse(match.group(1)!) % 12;
+    if (match.group(3)!.toUpperCase() == 'PM') hour += 12;
+    return hour * 60 + int.parse(match.group(2)!);
   }
 
   ItineraryItem copyWith({

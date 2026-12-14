@@ -79,9 +79,11 @@ class UserProvider extends ChangeNotifier {
 
       final prefs = await _prefs;
       final userData = prefs.getString('user_data');
-      if (userData == null) throw Exception('No user logged in');
-
-      final user = json.decode(userData);
+      // The app has no sign-in screen, so create a local profile the first
+      // time a name is saved instead of failing with "No user logged in".
+      final Map<String, dynamic> user = userData == null
+          ? {'createdAt': DateTime.now().toIso8601String()}
+          : Map<String, dynamic>.from(json.decode(userData) as Map);
       user['name'] = name;
       
       await prefs.setString('user_data', json.encode(user));
