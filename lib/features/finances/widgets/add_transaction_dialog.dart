@@ -62,7 +62,7 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
     if (!_formKey.currentState!.validate()) return;
 
     try {
-      final amount = double.parse(_amountController.text);
+      final amount = double.parse(_amountController.text.trim());
       String categoryLabel;
       String categoryIcon;
       String categoryColor;
@@ -83,7 +83,8 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
         await provider.createTransaction(
           title: _titleController.text.trim(),
           description: _descriptionController.text.trim(),
-          amount: _type == TransactionType.expense ? -amount : amount,
+          // Amounts are stored positive; the type says income or expense.
+          amount: amount,
           type: _type,
           category: categoryLabel,
           isRecurring: _isRecurring,
@@ -95,7 +96,8 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
         final updatedTransaction = widget.transaction!.copyWith(
           title: _titleController.text.trim(),
           description: _descriptionController.text.trim(),
-          amount: _type == TransactionType.expense ? -amount : amount,
+          // Amounts are stored positive; the type says income or expense.
+          amount: amount,
           type: _type,
           category: categoryLabel,
           isRecurring: _isRecurring,
@@ -254,8 +256,12 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
                   if (value == null || value.trim().isEmpty) {
                     return 'Please enter an amount';
                   }
-                  if (double.tryParse(value) == null) {
+                  final parsed = double.tryParse(value.trim());
+                  if (parsed == null) {
                     return 'Please enter a valid amount';
+                  }
+                  if (parsed <= 0) {
+                    return 'Amount must be more than 0';
                   }
                   return null;
                 },

@@ -4,6 +4,7 @@ import '../providers/expense_provider.dart';
 import 'add_expense_dialog.dart';
 import '../widgets/gradient_background.dart';
 import 'expense_details_dialog.dart';
+import '../../../widgets/confirmation_dialog.dart';
 
 class ExpensesTab extends StatefulWidget {
   final int tripId;
@@ -71,11 +72,20 @@ class _ExpensesTabState extends State<ExpensesTab> {
                             backgroundColor: Colors.deepPurple.shade50,
                             child: Icon(getCategoryIcon(e.category), color: Colors.deepPurple),
                           ),
-                          title: Text('${e.category}: ${e.amount} ${e.currency}', style: TextStyle(fontWeight: FontWeight.bold)),
-                          subtitle: Text('${e.date.toLocal().toString().split(' ').first} - ${e.paidBy}'),
+                          title: Text('${e.category}: ${e.amount.toStringAsFixed(2)} ${e.currency}', style: TextStyle(fontWeight: FontWeight.bold)),
+                          subtitle: Text('${e.date.toLocal().toString().split(' ').first} · Paid by ${e.paidBy}'),
                           trailing: IconButton(
                             icon: Icon(Icons.delete, color: Colors.redAccent),
-                            onPressed: () => expenseProvider.deleteExpense(e.id!, e.tripId),
+                            onPressed: () => showDialog(
+                              context: context,
+                              builder: (_) => ConfirmationDialog(
+                                title: 'Delete Expense',
+                                content: 'Delete ${e.category} (${e.amount.toStringAsFixed(2)} ${e.currency})?',
+                                icon: Icons.delete_rounded,
+                                iconColor: Colors.red,
+                                onConfirm: () => expenseProvider.deleteExpense(e.id!, e.tripId),
+                              ),
+                            ),
                           ),
                           onTap: () {
                             showDialog(

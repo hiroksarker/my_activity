@@ -19,6 +19,9 @@ class BudgetsDatabase {
     return await openDatabase(
       path,
       version: 2,
+      // SQLite ignores ON DELETE CASCADE unless foreign keys are switched on,
+      // so deleting a trip used to leave its expenses and documents behind.
+      onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
     );
@@ -142,8 +145,9 @@ class BudgetsDatabase {
     }
   }
 
-  Future close() async {
-    final db = await instance.database;
-    db.close();
+  Future<void> close() async {
+    final db = _database;
+    _database = null;
+    await db?.close();
   }
 }

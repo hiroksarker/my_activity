@@ -52,13 +52,9 @@ class _ItineraryTabState extends State<ItineraryTab> {
               activities.putIfAbsent(item.activity, () => []).add(item);
             }
 
-            // Sort activities by date and time
+            // Sort time slots by clock time ("01:00 PM" after "09:00 AM").
             activities.forEach((_, items) {
-              items.sort((a, b) {
-                final dateCompare = a.date.compareTo(b.date);
-                if (dateCompare != 0) return dateCompare;
-                return a.time.compareTo(b.time);
-              });
+              items.sort((a, b) => a.minutesOfDay.compareTo(b.minutesOfDay));
             });
 
             return ListView.builder(
@@ -67,7 +63,7 @@ class _ItineraryTabState extends State<ItineraryTab> {
               itemBuilder: (context, index) {
                 final activityName = activities.keys.elementAt(index);
                 final activityItems = activities[activityName]!;
-                final hasTimeSlots = activityItems.any((item) => item.time != '00:00 AM');
+                final hasTimeSlots = activityItems.any((item) => !item.isPlaceholder);
                 
                 return Card(
                   margin: EdgeInsets.only(bottom: 16),
@@ -137,7 +133,7 @@ class _ItineraryTabState extends State<ItineraryTab> {
                           ),
                         )
                       else
-                        ...activityItems.where((item) => item.time != '00:00 AM').map((item) => Container(
+                        ...activityItems.where((item) => !item.isPlaceholder).map((item) => Container(
                           decoration: BoxDecoration(
                             border: Border(
                               bottom: BorderSide(
@@ -201,74 +197,114 @@ class _ItineraryTabState extends State<ItineraryTab> {
   void _showAddActivityDialog(BuildContext context) {
     showDialog(
       context: context,
-      builder: (context) => AddActivityDialog(tripId: widget.tripId),
+      builder: (_) => ChangeNotifierProvider.value(
+        value: context.read<ItineraryProvider>(),
+        child: AddActivityDialog(tripId: widget.tripId),
+      ),
     );
   }
 
   void _showAddTimeSlotDialog(BuildContext context, String activityName) {
     showDialog(
       context: context,
-      builder: (context) => AddItineraryItemDialog(
-        tripId: widget.tripId,
-        activityName: activityName,
+      builder: (_) => ChangeNotifierProvider.value(
+        value: context.read<ItineraryProvider>(),
+        child: AddItineraryItemDialog(
+          tripId: widget.tripId,
+          activityName: activityName,
+        ),
       ),
     );
   }
 
-  void _showEditActivityDialog(BuildContext context, String activityName) {
-    // TODO: Implement edit activity name dialog
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Edit activity name coming soon!')),
-    );
-  }
-
-  void _tryDeleteActivity(BuildContext context, String activityName, List<ItineraryItem> items) {
-    final hasTimeSlots = items.any((item) => item.time != '00:00 AM');
-    if (hasTimeSlots) {
-      showDialog(
-        context: context,
-        builder: (context) => ConfirmationDialog(
-          title: 'Cannot Delete Activity',
-          content: 'Please delete all time slots before deleting this activity.',
-          icon: Icons.warning_rounded,
-          iconColor: Colors.orange,
-          onConfirm: () => _showDeleteActivityConfirmation(context, activityName, items),
+  Future<void> _showEditActivityDialog(
+      BuildContext context, String activityName) async {
+    final provider = context.read<ItineraryProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    final controller = TextEditingController(text: activityName);
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rename activity'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Activity Name'),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (newName == null || newName.isEmpty || newName == activityName) return;
+    final exists = provider.items
+        .any((i) => i.tripId == widget.tripId && i.activity == newName);
+    if (exists) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('An activity called "$newName" already exists')),
       );
-    } else {
-      _showDeleteActivityConfirmation(context, activityName, items);
+      return;
     }
+    await provider.renameActivity(widget.tripId, activityName, newName);
   }
 
-  void _showDeleteActivityConfirmation(BuildContext context, String activityName, List<ItineraryItem> items) {
+  void _tryDeleteActivity(
+      BuildContext context, String activityName, List<ItineraryItem> items) {
+    // Capture these now: the dialog's own context is gone once it closes,
+    // which made the old delete throw and then pop the whole trip page.
+    final provider = context.read<ItineraryProvider>();
+    final slots = items.where((item) => !item.isPlaceholder).length;
     showDialog(
       context: context,
-      builder: (context) => ConfirmationDialog(
+      builder: (_) => ConfirmationDialog(
         title: 'Delete Activity',
-        content: 'Are you sure you want to delete this activity?',
+        content: slots == 0
+            ? 'Delete "$activityName"?'
+            : 'Delete "$activityName" and its $slots time '
+                '${slots == 1 ? 'slot' : 'slots'}?',
         icon: Icons.delete_rounded,
         iconColor: Colors.red,
-        onConfirm: () async {
-          final provider = context.read<ItineraryProvider>();
-          for (final item in items) {
-            await provider.deleteItineraryItem(item.id, item.tripId);
-          }
-          Navigator.pop(context);
-        },
+        onConfirm: () =>
+            provider.deleteActivity(widget.tripId, activityName),
       ),
     );
   }
 
   void _showEditTimeSlotDialog(BuildContext context, ItineraryItem item) {
-    // TODO: Implement edit time slot dialog
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Edit time slot coming soon!')),
+    showDialog(
+      context: context,
+      builder: (_) => ChangeNotifierProvider.value(
+        value: context.read<ItineraryProvider>(),
+        child: AddItineraryItemDialog(
+          tripId: widget.tripId,
+          activityName: item.activity,
+          existingItem: item,
+        ),
+      ),
     );
   }
 
-  void _deleteTimeSlot(BuildContext context, ItineraryItem item) async {
+  void _deleteTimeSlot(BuildContext context, ItineraryItem item) {
     final provider = context.read<ItineraryProvider>();
-    await provider.deleteItineraryItem(item.id, item.tripId);
+    showDialog(
+      context: context,
+      builder: (_) => ConfirmationDialog(
+        title: 'Delete Time Slot',
+        content: 'Delete the ${item.time} slot?',
+        icon: Icons.delete_rounded,
+        iconColor: Colors.red,
+        onConfirm: () => provider.deleteItineraryItem(item.id, item.tripId),
+      ),
+    );
   }
 }
 

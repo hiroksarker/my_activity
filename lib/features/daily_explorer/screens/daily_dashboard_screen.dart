@@ -5,6 +5,10 @@ import '../models/travel_activity.dart';
 import '../models/travel_alert.dart';
 import '../providers/daily_explorer_provider.dart';
 import '../services/smart_suggestions.dart';
+import '../services/weather_service.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../documents/providers/document_provider.dart' as library_docs;
+import '../../finances/widgets/add_transaction_dialog.dart';
 import '../../../widgets/modern_card.dart' as custom_card;
 import '../../../widgets/empty_state.dart' as custom_empty;
 import '../../../core/theme/app_theme.dart';
@@ -97,9 +101,9 @@ class _DailyDashboardScreenState extends State<DailyDashboardScreen> with Automa
                                     ),
                                   ),
                                   IconButton(
-                                    onPressed: () {
-                                      // TODO: Open settings/profile
-                                    },
+                                    tooltip: 'Settings',
+                                    onPressed: () =>
+                                        Navigator.pushNamed(context, '/settings'),
                                     icon: const Icon(Icons.settings, color: Colors.white),
                                   ),
                                 ],
@@ -298,6 +302,76 @@ class _DailyDashboardScreenState extends State<DailyDashboardScreen> with Automa
     }
   }
 
+  Future<void> _capturePhoto() async {
+    final docs = context.read<library_docs.DocumentProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final picked = await ImagePicker()
+          .pickImage(source: ImageSource.camera, imageQuality: 85);
+      if (picked == null) return;
+      final doc = await docs.addFile(picked.path);
+      messenger.showSnackBar(
+        SnackBar(content: Text('Saved ${doc.description} to Documents')),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Could not take a photo: $e')),
+      );
+    }
+  }
+
+  void _showIdeas() {
+    final weather = context.read<DailyExplorerProvider>().currentWeather;
+    final ideas = weather == null
+        ? const ['Walk around the neighbourhood', 'Visit a local cafe', 'Find a museum or gallery']
+        : WeatherService.instance.getActivityRecommendations(weather);
+    showModalBottomSheet(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text('Ideas for now'),
+              subtitle: Text(weather == null
+                  ? 'Weather unavailable'
+                  : '${weather.description}, ${weather.temperatureDisplay}'),
+            ),
+            for (final idea in ideas)
+              ListTile(leading: const Icon(Icons.explore), title: Text(idea)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showActivityDetails(TravelActivity activity) {
+    showModalBottomSheet(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(activity.title,
+                  style: Theme.of(sheetContext).textTheme.titleLarge),
+              const SizedBox(height: 8),
+              Text('${activity.typeDisplayName} · ${activity.statusDisplayName}'),
+              Text('${DateFormat.jm().format(activity.startTime)} - ${DateFormat.jm().format(activity.endTime)}'),
+              if (activity.location.isNotEmpty) Text(activity.location),
+              if (activity.description.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(activity.description),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildErrorBanner(String message) {
     return custom_card.ModernCard(
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -463,28 +537,15 @@ class _DailyDashboardScreenState extends State<DailyDashboardScreen> with Automa
                 ),
               ],
               const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        // TODO: Navigate to activity
-                      },
-                      icon: const Icon(Icons.navigation, size: 18),
-                      label: const Text('Navigate'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        // TODO: Capture memory
-                      },
-                      icon: const Icon(Icons.camera_alt, size: 18),
-                      label: const Text('Capture'),
-                    ),
-                  ),
-                ],
+              // The "Navigate" button did nothing (there is no maps
+              // integration yet), so only the working action is shown.
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _capturePhoto,
+                  icon: const Icon(Icons.camera_alt, size: 18),
+                  label: const Text('Capture'),
+                ),
               ),
             ],
           ),
@@ -544,9 +605,7 @@ class _DailyDashboardScreenState extends State<DailyDashboardScreen> with Automa
     
     return custom_card.ModernCard(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      onTap: () {
-        // TODO: Navigate to activity details
-      },
+      onTap: () => _showActivityDetails(activity),
       child: Row(
         children: [
           Container(
@@ -626,9 +685,7 @@ class _DailyDashboardScreenState extends State<DailyDashboardScreen> with Automa
                   title: 'Capture',
                   subtitle: 'Photo & Notes',
                   color: AppTheme.accent,
-                  onTap: () {
-                    // TODO: Open camera
-                  },
+                  onTap: _capturePhoto,
                 ),
               ),
               const SizedBox(width: 12),
@@ -638,9 +695,10 @@ class _DailyDashboardScreenState extends State<DailyDashboardScreen> with Automa
                   title: 'Expense',
                   subtitle: 'Log spending',
                   color: AppTheme.success,
-                  onTap: () {
-                    // TODO: Open expense tracker
-                  },
+                  onTap: () => showDialog(
+                    context: context,
+                    builder: (_) => const AddTransactionDialog(),
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -650,9 +708,7 @@ class _DailyDashboardScreenState extends State<DailyDashboardScreen> with Automa
                   title: 'Discover',
                   subtitle: 'Find nearby',
                   color: AppTheme.primaryBlue,
-                  onTap: () {
-                    // TODO: Open discovery
-                  },
+                  onTap: _showIdeas,
                 ),
               ),
             ],

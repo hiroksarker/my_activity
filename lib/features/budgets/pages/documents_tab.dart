@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/document_provider.dart';
 import 'add_document_dialog.dart';
+import '../../../widgets/confirmation_dialog.dart';
 
 class DocumentsTab extends StatefulWidget {
   final int tripId;
@@ -50,7 +51,20 @@ class _DocumentsTabState extends State<DocumentsTab> {
                         leading: Icon(Icons.insert_drive_file, color: Colors.teal),
                         title: Text(doc.type, style: TextStyle(fontWeight: FontWeight.bold)),
                         subtitle: Text(doc.description),
-                        // trailing: IconButton(...), // Add delete/edit if needed
+                        trailing: IconButton(
+                          icon: Icon(Icons.delete, color: Colors.redAccent),
+                          tooltip: 'Delete document',
+                          onPressed: () => showDialog(
+                            context: context,
+                            builder: (_) => ConfirmationDialog(
+                              title: 'Delete Document',
+                              content: 'Delete "${doc.type}"?',
+                              icon: Icons.delete_rounded,
+                              iconColor: Colors.red,
+                              onConfirm: () => provider.deleteDocument(doc.id!, doc.tripId),
+                            ),
+                          ),
+                        ),
                       ),
                     );
                   },

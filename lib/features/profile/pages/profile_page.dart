@@ -71,10 +71,32 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _signOut() async {
+    // There is no '/login' route in the app, so pushing it crashed. Clear the
+    // local profile after a confirmation and go back instead.
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Clear profile?'),
+        content: const Text('Your name and profile picture will be removed '
+            'from this device.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Clear', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     try {
       await context.read<UserProvider>().signOut();
       if (mounted) {
-        Navigator.of(context).pushReplacementNamed('/login');
+        _nameController.clear();
+        Navigator.of(context).maybePop();
       }
     } catch (e) {
       if (mounted) {
@@ -132,6 +154,7 @@ class _ProfilePageState extends State<ProfilePage> {
           actions: [
             IconButton(
               icon: const Icon(Icons.logout),
+              tooltip: 'Clear profile',
               onPressed: _signOut,
             ),
           ],
@@ -227,7 +250,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         icon: Icons.calendar_today_outlined,
                         label: 'Member Since',
                         value: user?['createdAt'] != null
-                            ? DateFormat('MMM d, y').format(DateTime.parse(user!['createdAt']))
+                            ? DateFormat('MMM d, y').format(DateTime.tryParse(user!['createdAt'].toString()) ?? DateTime.now())
                             : 'Unknown',
                       ),
                     ],

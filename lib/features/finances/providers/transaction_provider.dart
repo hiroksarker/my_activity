@@ -178,8 +178,13 @@ class TransactionProvider extends ChangeNotifier {
     try {
       final List<Map<String, dynamic>> transactions = await _database.query(
         'transactions',
-        where: 'createdAt BETWEEN ? AND ?',
-        whereArgs: [start.toIso8601String(), end.toIso8601String()],
+        where: 'createdAt >= ? AND createdAt < ?',
+        // Include the whole end day. Comparing with the end date at 00:00
+        // (what the date range picker returns) dropped that day's entries.
+        whereArgs: [
+          DateTime(start.year, start.month, start.day).toIso8601String(),
+          DateTime(end.year, end.month, end.day + 1).toIso8601String(),
+        ],
         orderBy: 'createdAt DESC',
       );
 
@@ -289,10 +294,12 @@ class TransactionProvider extends ChangeNotifier {
       final transactions = await getTransactionsByDateRange(start, end);
       double total = 0;
       for (final transaction in transactions) {
+        // Older versions saved expenses as negative numbers, which made
+        // expenses *increase* net income. Use the size of the amount.
         if (transaction.type == TransactionType.income) {
-          total += transaction.amount;
+          total += transaction.amount.abs();
         } else {
-          total -= transaction.amount;
+          total -= transaction.amount.abs();
         }
       }
       return total;
@@ -309,7 +316,7 @@ class TransactionProvider extends ChangeNotifier {
       
       for (final transaction in transactions) {
         if (transaction.type == TransactionType.income) {
-          incomeBySource[transaction.category] = (incomeBySource[transaction.category] ?? 0) + transaction.amount;
+          incomeBySource[transaction.category] = (incomeBySource[transaction.category] ?? 0) + transaction.amount.abs();
         }
       }
       
@@ -327,7 +334,7 @@ class TransactionProvider extends ChangeNotifier {
       
       for (final transaction in transactions) {
         if (transaction.type == TransactionType.expense) {
-          expensesByCategory[transaction.category] = (expensesByCategory[transaction.category] ?? 0) + transaction.amount;
+          expensesByCategory[transaction.category] = (expensesByCategory[transaction.category] ?? 0) + transaction.amount.abs();
         }
       }
       

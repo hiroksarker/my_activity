@@ -50,7 +50,7 @@ class _AddDocumentDialogState extends State<AddDocumentDialog> {
                 id: null,
               );
               await context.read<DocumentProvider>().addDocument(doc);
-              Navigator.pop(context);
+              if (context.mounted) Navigator.pop(context);
             }
           },
           child: Text('Add'),

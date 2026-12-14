@@ -3,6 +3,8 @@ import 'package:table_calendar/table_calendar.dart';
 import 'package:provider/provider.dart';
 import '../../../features/activities/providers/activity_provider.dart';
 import 'package:intl/intl.dart';
+import '../../activities/models/activity.dart';
+import '../../home/widgets/activity_form_dialog.dart';
 
 class CalendarPage extends StatefulWidget {
   const CalendarPage({super.key});
@@ -51,8 +53,16 @@ class _CalendarPageState extends State<CalendarPage> {
     }
   }
 
+  void _editActivity(Activity activity) {
+    showDialog(
+      context: context,
+      builder: (_) => ActivityFormDialog(activity: activity),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final allActivities = context.watch<ActivityProvider>().activities;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Calendar'),
@@ -63,9 +73,13 @@ class _CalendarPageState extends State<CalendarPage> {
           ),
           IconButton(
             icon: const Icon(Icons.add),
-            onPressed: () {
-              // TODO: Show add activity dialog
-            },
+            tooltip: 'Add activity on this day',
+            onPressed: () => showDialog(
+              context: context,
+              builder: (_) => ActivityFormDialog(
+                initialDate: _selectedDay ?? _focusedDay,
+              ),
+            ),
           ),
         ],
       ),
@@ -93,6 +107,10 @@ class _CalendarPageState extends State<CalendarPage> {
             onPageChanged: (focusedDay) {
               _focusedDay = focusedDay;
             },
+            // Show a dot on days that have activities.
+            eventLoader: (day) => allActivities
+                .where((a) => isSameDay(a.timestamp, day))
+                .toList(),
             calendarStyle: CalendarStyle(
               selectedDecoration: BoxDecoration(
                 color: Theme.of(context).primaryColor,
@@ -181,9 +199,9 @@ class _CalendarPageState extends State<CalendarPage> {
                         subtitle: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (activity.description != null) ...[
+                            if (activity.description.isNotEmpty) ...[
                               const SizedBox(height: 4),
-                              Text(activity.description!),
+                              Text(activity.description),
                             ],
                             const SizedBox(height: 4),
                             Text(
@@ -208,9 +226,7 @@ class _CalendarPageState extends State<CalendarPage> {
                             ),
                           ),
                         ),
-                        onTap: () {
-                          // TODO: Show activity details
-                        },
+                        onTap: () => _editActivity(activity),
                       ),
                     );
                   },

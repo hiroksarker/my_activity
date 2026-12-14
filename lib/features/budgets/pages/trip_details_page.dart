@@ -1,8 +1,5 @@
 import 'package:flutter/material.dart';
 import '../providers/trip_provider.dart';
-import '../providers/expense_provider.dart';
-import '../providers/itinerary_provider.dart';
-import '../providers/document_provider.dart';
 import 'trip_overview_tab.dart';
 import 'expenses_tab.dart';
 import 'itinerary_tab.dart';
@@ -38,7 +35,8 @@ class TripDetailsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final trip = Provider.of<TripProvider>(context, listen: false).getTripById(tripId);
+    // Watch, so edits made on the Overview tab show up right away.
+    final trip = context.watch<TripProvider>().getTripById(tripId);
     if (trip == null) {
       return Scaffold(body: Center(child: Text('Trip not found')));
     }
@@ -59,18 +57,13 @@ class TripDetailsPage extends StatelessWidget {
         body: TabBarView(
           children: [
             TripOverviewTab(trip: trip),
-            ChangeNotifierProvider(
-              create: (_) => ExpenseProvider(),
-              child: Builder(builder: (context) => ExpensesTab(tripId: tripId)),
-            ),
-            ChangeNotifierProvider(
-              create: (_) => ItineraryProvider()..initialize(),
-              child: Builder(builder: (context) => ItineraryTab(tripId: tripId)),
-            ),
-            ChangeNotifierProvider(
-              create: (_) => DocumentProvider(),
-              child: Builder(builder: (context) => DocumentsTab(tripId: tripId)),
-            ),
+            // Use the app-wide providers. The tabs used to get their own
+            // providers while the Add dialogs (separate routes) wrote through
+            // the app-wide ones, so new expenses, documents and time slots
+            // did not appear until the trip was reopened.
+            ExpensesTab(tripId: tripId),
+            ItineraryTab(tripId: tripId),
+            DocumentsTab(tripId: tripId),
           ],
         ),
       ),

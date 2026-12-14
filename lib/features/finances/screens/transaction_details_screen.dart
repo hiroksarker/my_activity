@@ -20,8 +20,15 @@ class TransactionDetailsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final currencyFormat = NumberFormat.currency(symbol: '\$');
+    // Show the latest copy so edits made from this screen appear right away.
+    final transaction = context
+            .watch<TransactionProvider>()
+            .transactions
+            .where((t) => t.id == this.transaction.id)
+            .firstOrNull ??
+        this.transaction;
     final isExpense = transaction.type == TransactionType.expense;
-    final amount = transaction.amount;
+    final amount = isExpense ? -transaction.amount.abs() : transaction.amount.abs();
 
     return Scaffold(
       appBar: AppBar(
@@ -54,18 +61,21 @@ class TransactionDetailsScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.delete),
             onPressed: () {
+              // Capture before the dialog: it closes itself before onConfirm
+              // runs, so its context could no longer be used and the
+              // transaction was never deleted.
+              final provider = context.read<TransactionProvider>();
+              final navigator = Navigator.of(context);
               showDialog(
                 context: context,
-                builder: (context) => ConfirmationDialog(
+                builder: (_) => ConfirmationDialog(
                   title: 'Delete Transaction',
                   content: 'Are you sure you want to delete this transaction? This action cannot be undone.',
                   icon: Icons.delete_rounded,
                   iconColor: Colors.red,
                   onConfirm: () async {
-                    await context.read<TransactionProvider>().deleteTransaction(transaction.id);
-                    if (context.mounted) {
-                      Navigator.of(context).popUntil((route) => route.isFirst);
-                    }
+                    await provider.deleteTransaction(transaction.id);
+                    navigator.pop(); // leave the deleted transaction's page
                   },
                 ),
               );

@@ -29,8 +29,8 @@ class _AddTripDialogState extends State<AddTripDialog> {
             children: [
               TextFormField(
                 decoration: InputDecoration(labelText: 'Trip Name'),
-                validator: (v) => v == null || v.isEmpty ? 'Enter a name' : null,
-                onSaved: (v) => name = v!,
+                validator: (v) => v == null || v.trim().isEmpty ? 'Enter a name' : null,
+                onSaved: (v) => name = v!.trim(),
               ),
               TextFormField(
                 controller: _destController,
@@ -40,13 +40,18 @@ class _AddTripDialogState extends State<AddTripDialog> {
               TextFormField(
                 decoration: InputDecoration(labelText: 'Budget'),
                 keyboardType: TextInputType.number,
-                validator: (v) => v == null || double.tryParse(v) == null ? 'Enter a number' : null,
-                onSaved: (v) => budget = double.parse(v!),
+                validator: (v) {
+                  final value = double.tryParse(v?.trim() ?? '');
+                  if (value == null) return 'Enter a number';
+                  if (value < 0) return 'Budget cannot be negative';
+                  return null;
+                },
+                onSaved: (v) => budget = double.parse(v!.trim()),
               ),
               TextFormField(
                 decoration: InputDecoration(labelText: 'Currency'),
                 initialValue: 'USD',
-                onSaved: (v) => currency = v ?? 'USD',
+                onSaved: (v) => currency = (v == null || v.trim().isEmpty) ? 'USD' : v.trim().toUpperCase(),
               ),
               Row(
                 children: [
@@ -81,8 +86,8 @@ class _AddTripDialogState extends State<AddTripDialog> {
                     onPressed: () async {
                       final picked = await showDatePicker(
                         context: context,
-                        initialDate: DateTime.now(),
-                        firstDate: DateTime(2020),
+                        initialDate: startDate ?? DateTime.now(),
+                        firstDate: startDate ?? DateTime(2020),
                         lastDate: DateTime(2100),
                       );
                       if (picked != null) setState(() => endDate = picked);
@@ -101,7 +106,17 @@ class _AddTripDialogState extends State<AddTripDialog> {
         ),
         ElevatedButton(
           onPressed: () async {
-            if (_formKey.currentState!.validate() && startDate != null && endDate != null) {
+            final formOk = _formKey.currentState!.validate();
+            final error = startDate == null || endDate == null
+                ? 'Pick a start and an end date'
+                : endDate!.isBefore(startDate!)
+                    ? 'The end date is before the start date'
+                    : null;
+            if (error != null) {
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text(error)));
+            }
+            if (formOk && error == null) {
               _formKey.currentState!.save();
               final destinations = _destController.text
                   .split(',')
@@ -119,7 +134,7 @@ class _AddTripDialogState extends State<AddTripDialog> {
                 members: [],
               );
               await context.read<TripProvider>().addTrip(trip);
-              Navigator.pop(context);
+              if (context.mounted) Navigator.pop(context);
             }
           },
           child: Text('Add'),

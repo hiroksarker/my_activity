@@ -44,8 +44,8 @@ class _EditTripDialogState extends State<EditTripDialog> {
               TextFormField(
                 initialValue: name,
                 decoration: InputDecoration(labelText: 'Trip Name'),
-                validator: (v) => v == null || v.isEmpty ? 'Enter a name' : null,
-                onSaved: (v) => name = v!,
+                validator: (v) => v == null || v.trim().isEmpty ? 'Enter a name' : null,
+                onSaved: (v) => name = v!.trim(),
               ),
               TextFormField(
                 controller: _destController,
@@ -56,13 +56,18 @@ class _EditTripDialogState extends State<EditTripDialog> {
                 initialValue: budget.toString(),
                 decoration: InputDecoration(labelText: 'Budget'),
                 keyboardType: TextInputType.number,
-                validator: (v) => v == null || double.tryParse(v) == null ? 'Enter a number' : null,
-                onSaved: (v) => budget = double.parse(v!),
+                validator: (v) {
+                  final value = double.tryParse(v?.trim() ?? '');
+                  if (value == null) return 'Enter a number';
+                  if (value < 0) return 'Budget cannot be negative';
+                  return null;
+                },
+                onSaved: (v) => budget = double.parse(v!.trim()),
               ),
               TextFormField(
                 initialValue: currency,
                 decoration: InputDecoration(labelText: 'Currency'),
-                onSaved: (v) => currency = v ?? 'USD',
+                onSaved: (v) => currency = (v == null || v.trim().isEmpty) ? 'USD' : v.trim().toUpperCase(),
               ),
               Row(
                 children: [
@@ -113,6 +118,11 @@ class _EditTripDialogState extends State<EditTripDialog> {
         ),
         ElevatedButton(
           onPressed: () async {
+            if (endDate.isBefore(startDate)) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  content: Text('The end date is before the start date')));
+              return;
+            }
             if (_formKey.currentState!.validate()) {
               _formKey.currentState!.save();
               final destinations = _destController.text
@@ -129,7 +139,7 @@ class _EditTripDialogState extends State<EditTripDialog> {
                 destinations: destinations,
               );
               await context.read<TripProvider>().updateTrip(updatedTrip);
-              Navigator.pop(context);
+              if (context.mounted) Navigator.pop(context);
             }
           },
           child: Text('Save'),

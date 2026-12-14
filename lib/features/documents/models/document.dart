@@ -38,12 +38,12 @@ class Document {
 
   factory Document.fromMap(Map<String, dynamic> map) => Document(
         id: map['id'],
-        tripId: map['tripId'],
+        tripId: map['tripId'] ?? 0,
         type: map['type'],
         filePath: map['filePath'],
-        description: map['description'],
-        createdAt: DateTime.parse(map['createdAt']),
-        updatedAt: map['updatedAt'] != null ? DateTime.parse(map['updatedAt']) : null,
+        description: map['description'] ?? '',
+        createdAt: DateTime.tryParse(map['createdAt'] ?? '') ?? DateTime.now(),
+        updatedAt: map['updatedAt'] != null ? DateTime.tryParse(map['updatedAt']) : null,
         uploadedBy: map['uploadedBy'],
         mimeType: map['mimeType'],
         fileSize: map['fileSize'],
