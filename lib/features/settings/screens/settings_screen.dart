@@ -1,5 +1,10 @@
 import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../../daily_explorer/providers/daily_explorer_provider.dart';
+import '../../daily_explorer/services/location_service.dart';
+import '../services/storage_usage.dart';
 import '../providers/theme_provider.dart';
 import 'documentation_screen.dart';
 import '../../profile/pages/profile_page.dart';
@@ -38,10 +43,31 @@ class SettingsScreen extends StatelessWidget {
               ),
               _buildSettingItem(
                 context,
-                icon: Icons.security,
-                title: 'Privacy & Security',
-                subtitle: 'Control your privacy settings',
-                onTap: () => _showComingSoon(context, 'Privacy & Security'),
+                icon: Icons.lock_outline,
+                title: 'Change password',
+                subtitle: 'Update the password for this account',
+                onTap: () async {
+                  final changed = await showDialog<bool>(
+                    context: context,
+                    builder: (_) => const ChangePasswordDialog(),
+                  );
+                  if (changed == true && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Password changed')),
+                    );
+                  }
+                },
+              ),
+              _buildSettingItem(
+                context,
+                icon: Icons.logout,
+                title: 'Sign out',
+                subtitle: 'Log out of this device',
+                onTap: () {
+                  final auth = context.read<AuthProvider>();
+                  Navigator.of(context).popUntil((route) => route.isFirst);
+                  auth.signOut();
+                },
               ),
             ],
           ),
@@ -51,26 +77,13 @@ class SettingsScreen extends StatelessWidget {
             context,
             title: 'App Settings',
             children: [
-              _buildSettingItem(
-                context,
-                icon: Icons.notifications,
-                title: 'Notifications',
-                subtitle: 'Manage notification preferences',
-                onTap: () => _showComingSoon(context, 'Notifications'),
-              ),
+              const _DeviceLocationTile(),
               _buildSettingItem(
                 context,
                 icon: Icons.palette,
                 title: 'Theme',
                 subtitle: 'Choose your preferred theme',
                 onTap: () => _showThemeDialog(context),
-              ),
-              _buildSettingItem(
-                context,
-                icon: Icons.language,
-                title: 'Language',
-                subtitle: 'Select your language',
-                onTap: () => _showComingSoon(context, 'Language'),
               ),
             ],
           ),
@@ -82,17 +95,10 @@ class SettingsScreen extends StatelessWidget {
             children: [
               _buildSettingItem(
                 context,
-                icon: Icons.backup,
-                title: 'Backup & Sync',
-                subtitle: 'Manage your data backup',
-                onTap: () => _showComingSoon(context, 'Backup & Sync'),
-              ),
-              _buildSettingItem(
-                context,
                 icon: Icons.storage,
                 title: 'Storage',
-                subtitle: 'Manage app storage usage',
-                onTap: () => _showComingSoon(context, 'Storage'),
+                subtitle: 'See how much space the app uses',
+                onTap: () => _showStorageDialog(context),
               ),
             ],
           ),
@@ -121,7 +127,7 @@ class SettingsScreen extends StatelessWidget {
                 icon: Icons.feedback,
                 title: 'Send Feedback',
                 subtitle: 'Help us improve the app',
-                onTap: () => _showComingSoon(context, 'Send Feedback'),
+                onTap: () => _showFeedbackDialog(context),
               ),
               _buildSettingItem(
                 context,
@@ -221,36 +227,97 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  void _showComingSoon(BuildContext context, String feature) {
+  void _showStorageDialog(BuildContext context) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(feature),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.construction,
-              size: 64,
-              color: AppTheme.accent.withOpacity(0.7),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              '$feature is coming soon! We\'re working hard to bring you this feature.',
-              textAlign: TextAlign.center,
-            ),
-          ],
+        title: const Text('Storage'),
+        content: FutureBuilder<StorageUsage>(
+          future: StorageUsage.load(),
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Text('Could not read storage: ${snapshot.error}');
+            }
+            final usage = snapshot.data;
+            if (usage == null) {
+              return const SizedBox(
+                height: 80,
+                child: Center(child: CircularProgressIndicator()),
+              );
+            }
+            Widget row(String label, int bytes, {bool bold = false}) {
+              final style = bold
+                  ? const TextStyle(fontWeight: FontWeight.bold)
+                  : null;
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(label, style: style)),
+                    Text(StorageUsage.format(bytes), style: style),
+                  ],
+                ),
+              );
+            }
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                row('Databases (tasks, money, trips)', usage.databasesBytes),
+                row('Saved files and photos', usage.filesBytes),
+                const Divider(),
+                row('Total', usage.totalBytes, bold: true),
+              ],
+            );
+          },
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
+            child: const Text('Close'),
           ),
         ],
       ),
     );
   }
 
+  static const _issuesUrl = 'https://github.com/hiroksarker/my_activity/issues';
+
+  void _showFeedbackDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Send feedback'),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Found a bug or have an idea? Open an issue on GitHub:'),
+            SizedBox(height: 12),
+            SelectableText(_issuesUrl),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(const ClipboardData(text: _issuesUrl));
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Link copied')),
+                );
+              }
+            },
+            child: const Text('Copy link'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
   void _showThemeDialog(BuildContext context) {
     final themeProvider = context.read<ThemeProvider>();
     const options = [
@@ -317,6 +384,72 @@ class SettingsScreen extends StatelessWidget {
         const Text('• Document Management'),
         const Text('• Analytics & Insights'),
       ],
+    );
+  }
+}
+
+/// "Use device location" switch. Off means weather and suggestions always use
+/// the home location from `.env`.
+class _DeviceLocationTile extends StatefulWidget {
+  const _DeviceLocationTile();
+
+  @override
+  State<_DeviceLocationTile> createState() => _DeviceLocationTileState();
+}
+
+class _DeviceLocationTileState extends State<_DeviceLocationTile> {
+  bool? _enabled;
+
+  @override
+  void initState() {
+    super.initState();
+    LocationService.isDeviceLocationEnabled().then((value) {
+      if (mounted) setState(() => _enabled = value);
+    });
+  }
+
+  Future<void> _toggle(bool value) async {
+    setState(() => _enabled = value);
+    await LocationService.setDeviceLocationEnabled(value);
+    if (!mounted) return;
+    final explorer = context.read<DailyExplorerProvider>();
+    await explorer.refreshLocationAndWeather();
+    if (!mounted) return;
+    if (value && !explorer.isUsingGps) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Location is off or not allowed. '
+              'Using your home location for now.'),
+          action: SnackBarAction(
+            label: 'Settings',
+            onPressed: explorer.openLocationPermissionSettings,
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SwitchListTile(
+      secondary: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: AppTheme.primaryBlue.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Icon(Icons.my_location, color: AppTheme.primaryBlue, size: 20),
+      ),
+      title: Text(
+        'Use device location',
+        style: Theme.of(context)
+            .textTheme
+            .titleMedium
+            ?.copyWith(fontWeight: FontWeight.w600),
+      ),
+      subtitle: const Text('GPS for local weather and suggestions'),
+      value: _enabled ?? true,
+      onChanged: _enabled == null ? null : _toggle,
     );
   }
 }

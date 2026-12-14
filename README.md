@@ -33,13 +33,14 @@ server: a small self-hosted [PocketBase](https://pocketbase.io) backend.
 The first screen you see. A dashboard for "today".
 - Today's plan: travel activities (flights, hotels, meetings, sightseeing,
   meals and more) with status and time.
-- **Live weather** for your location from the free
+- **Live weather** for where you are (device GPS, or your home location
+  from `.env` when GPS is off or not allowed) from the free
   [Open-Meteo](https://open-meteo.com) API. No API key is needed.
 - **Smart suggestions**, computed on the device from today's plan, the clock
   and the weather: "leave now" and flight reminders, schedule clashes, rain
   warnings for outdoor plans, heat advice, free-time ideas and meal breaks.
 - Travel alerts and travel memories (photos and notes) synced with PocketBase.
-- Quick actions: take a photo, add a quick note.
+- Quick actions: take a photo, refresh your location, add a quick note.
 
 ### Tasks and activities
 - Create, edit and delete activities with title, description, category,
@@ -74,18 +75,23 @@ The first screen you see. A dashboard for "today".
 
 ### Settings and profile
 - Light, dark and system theme.
-- Profile with display name and profile photo.
-- Built-in documentation screen.
+- "Use device location" switch (GPS on or off).
+- Storage usage (databases and saved files).
+- Profile with display name and profile photo, change password, sign out.
+- Built-in documentation screen and a feedback link.
 
 ### Account (local sign-in)
-- Email and password sign-up and login. Accounts live on this device only;
-  passwords are stored as SHA-256 hashes, never as plain text.
+- The app opens on a login screen. Sign up with name, email and password;
+  you stay signed in until you sign out.
+- Accounts live on this device only. Passwords are stored as salted SHA-256
+  hashes, never as plain text. Accounts from older builds are upgraded the
+  next time they log in.
 
 ---
 
 ## Screens and navigation
 
-The home screen has a bottom navigation bar with five tabs. Each tab has its
+After login, the home screen has a bottom navigation bar with five tabs. Each tab has its
 own floating action button:
 
 | Tab | What it shows | Action button |
@@ -96,7 +102,8 @@ own floating action button:
 | Budgets | Trips and trip budgets | Plan trip |
 | Calendar | Month calendar | Add event |
 
-The side drawer also opens **Documents**, **Analytics** and **Settings**.
+The side drawer shows who is signed in and also opens **Documents**,
+**Analytics**, **Settings** and **Sign out**.
 
 ---
 
@@ -132,6 +139,11 @@ The side drawer also opens **Documents**, **Analytics** and **Settings**.
   example `smart_suggestions.dart` and `home/services/productivity_insights.dart`.
 - **Design system:** shared form widgets, colours, spacing and typography in
   `lib/core/design_system/forms/`, app themes in `lib/core/theme/`.
+- **Auth:** `AuthGate` (in `main.dart`) shows the login screen until
+  `AuthProvider` has a signed-in user. `UserProvider` (profile name and photo)
+  follows `AuthProvider` through a `ChangeNotifierProxyProvider`.
+- **Location:** `LocationService` asks `geolocator` for a GPS fix and falls
+  back to the home location from `.env`. Results are cached for 5 minutes.
 - **Configuration:** `flutter_dotenv` reads a bundled `.env` file at start-up.
   Every value has a safe default, so a missing key never crashes the app.
 
@@ -150,7 +162,7 @@ my_activity/
 │   │   └── theme/                # Light and dark themes
 │   ├── features/
 │   │   ├── activities/           # Activity model, enums, history, provider
-│   │   ├── auth/                 # Login, sign-up, AuthProvider
+│   │   ├── auth/                 # AuthGate, login, sign-up, AuthProvider
 │   │   ├── budgets/              # Trips, trip expenses, itinerary, documents
 │   │   ├── calendar/             # Calendar tab
 │   │   ├── daily_explorer/       # Dashboard, weather, suggestions, PocketBase
@@ -226,8 +238,8 @@ The app works without PocketBase. Only the Daily Explorer server sync needs it.
 | Key | Default | What it does |
 | --- | --- | --- |
 | `POCKETBASE_URL` | `http://localhost:8090` | PocketBase server for Daily Explorer. On the Android emulator use `http://10.0.2.2:8090`; on a real phone use your computer's LAN IP, for example `http://192.168.1.10:8090`. |
-| `HOME_LATITUDE` | San Francisco | Latitude used for weather and suggestions. |
-| `HOME_LONGITUDE` | San Francisco | Longitude used for weather and suggestions. |
+| `HOME_LATITUDE` | San Francisco | Latitude used when GPS is off or not allowed. |
+| `HOME_LONGITUDE` | San Francisco | Longitude used when GPS is off or not allowed. |
 | `HOME_LOCATION_NAME` | `Home` | Name shown next to the weather. |
 | `API_BASE_URL`, `API_HOST` | empty | Reserved for a future remote API. |
 | `APP_SIGNATURE`, `SSL_PINNING_HASH_DEBUG`, `SSL_PINNING_HASH_RELEASE` | empty | Optional security settings for release builds. |
@@ -269,8 +281,9 @@ The script downloads PocketBase into `backend/`, starts it on
 4. Go to **Settings → Import collections** and import `backend/pb_schema.json`.
 5. Set `POCKETBASE_URL` in `.env` and restart the app.
 
-> **Tip:** Android blocks plain `http://` traffic in release builds by default.
-> Use HTTPS for a real server, or allow cleartext traffic only for development.
+> **Tip:** Debug builds may use plain `http://` (for a local PocketBase).
+> Release builds on Android only allow HTTPS, so put a real server behind
+> HTTPS. iOS allows `http://` only for local network addresses.
 
 ---
 
@@ -314,7 +327,9 @@ unit tests; screens have widget tests.
 | Problem | Fix |
 | --- | --- |
 | `No file or variants found for asset: .env` | Run `cp .env.example .env`. |
-| Weather shows the wrong city | Set `HOME_LATITUDE`, `HOME_LONGITUDE` and `HOME_LOCATION_NAME` in `.env`. |
+| Weather shows the home city, not where I am | Turn on location on the phone and allow it for the app (tap **Add Location** on the Explorer tab, or **Settings → Use device location**). |
+| Weather shows the wrong home city | Set `HOME_LATITUDE`, `HOME_LONGITUDE` and `HOME_LOCATION_NAME` in `.env`. |
+| Forgot the password | Accounts are local and can't be reset by email. Clear the app's data (or reinstall) to start over; this also deletes your local data. |
 | Daily Explorer cannot reach the server | Check that PocketBase is running and that `POCKETBASE_URL` is reachable from the device (`10.0.2.2` on the Android emulator). |
 | Old data or schema errors after an update | The database migrates automatically. During development you can uninstall the app to start fresh. |
 | Build errors after pulling | `flutter clean && flutter pub get`. |
@@ -323,11 +338,12 @@ unit tests; screens have widget tests.
 
 ## Known limitations and roadmap
 
-- Location uses the home location from `.env`; device GPS is not wired in yet.
-- Accounts are local to the device; they are not synced to PocketBase.
+- Accounts are local to the device; they are not synced to PocketBase, and
+  all accounts on one phone share the same tasks and money data.
+- There is no password reset (accounts are not linked to email).
+- GPS shows "Current location" rather than a city name (no reverse geocoding).
 - The web build is not supported, because `sqflite` has no web backend.
-- Notifications, language selection and backup / sync appear in Settings but
-  are not built yet.
+- Not built yet: notifications, other languages, backup / restore.
 - The app has not yet been tested end to end on a real phone against a live
   PocketBase server.
 

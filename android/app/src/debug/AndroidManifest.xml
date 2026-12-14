@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Lets debug builds reach a local PocketBase over plain http
+         (for example http://10.0.2.2:8090). Release builds stay https-only. -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

@@ -1,9 +1,10 @@
-// import 'package:geolocator/geolocator.dart';  // Temporarily disabled
-// import 'package:permission_handler/permission_handler.dart';  // Temporarily disabled
-import 'package:flutter/foundation.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 class LocationData {
   final double latitude;
   final double longitude;
@@ -36,23 +37,93 @@ class LocationData {
   );
 }
 
+/// Where the last location came from.
+enum LocationSource { gps, home }
+
+/// Reads the device position. Returns null when location is off, permission
+/// is denied, or no fix arrives in time. Swapped out in tests.
+abstract class DeviceLocationSource {
+  Future<LocationData?> currentPosition();
+  Future<void> openLocationSettings();
+  Future<void> openAppSettings();
+}
+
+class GeolocatorLocationSource implements DeviceLocationSource {
+  const GeolocatorLocationSource();
+
+  static LocationData _fromPosition(Position p) => LocationData(
+        latitude: p.latitude,
+        longitude: p.longitude,
+        accuracy: p.accuracy,
+        timestamp: p.timestamp,
+        address: 'Current location',
+      );
+
+  @override
+  Future<LocationData?> currentPosition() async {
+    if (!await Geolocator.isLocationServiceEnabled()) return null;
+
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever ||
+        permission == LocationPermission.unableToDetermine) {
+      return null;
+    }
+
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          // City-level accuracy is plenty for weather and saves battery.
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      return _fromPosition(position);
+    } on TimeoutException {
+      final last = await Geolocator.getLastKnownPosition();
+      return last == null ? null : _fromPosition(last);
+    }
+  }
+
+  @override
+  Future<void> openLocationSettings() => Geolocator.openLocationSettings();
+
+  @override
+  Future<void> openAppSettings() => Geolocator.openAppSettings();
+}
+
 class LocationService {
   static LocationService? _instance;
-  static LocationService get instance => _instance ??= LocationService._();
-  
-  LocationService._();
+  static LocationService get instance =>
+      _instance ??= LocationService._(const GeolocatorLocationSource());
 
+  /// Preference key for the "Use device location" switch in Settings.
+  static const useDeviceLocationKey = 'use_device_location';
+
+  LocationService._(this._device);
+
+  @visibleForTesting
+  LocationService.forTesting(DeviceLocationSource device) : _device = device;
+
+  final DeviceLocationSource _device;
   LocationData? _lastKnownLocation;
   DateTime? _lastLocationUpdate;
-  
+  LocationSource _lastSource = LocationSource.home;
+
   // Cache location for 5 minutes
   static const Duration _locationCacheTimeout = Duration(minutes: 5);
 
   LocationData? get lastKnownLocation => _lastKnownLocation;
 
+  /// Whether the last location came from GPS or from the home location.
+  LocationSource get lastSource => _lastSource;
+
   /// Home location from `.env` (`HOME_LATITUDE`, `HOME_LONGITUDE`,
-  /// `HOME_LOCATION_NAME`). Falls back to San Francisco, the old hard-coded
-  /// value, when nothing valid is set.
+  /// `HOME_LOCATION_NAME`). Used when GPS is off or not allowed. Falls back
+  /// to San Francisco when nothing valid is set.
   static LocationData configuredLocation() {
     String? read(String key) =>
         dotenv.isInitialized ? dotenv.maybeGet(key) : null;
@@ -77,58 +148,45 @@ class LocationService {
     );
   }
 
-  /// Check if location services are enabled and permissions are granted
-  Future<bool> checkLocationPermissions() async {
-    try {
-      // Mock implementation - always return true for development
-      if (kDebugMode) {
-        print('Mock location permissions: granted');
-      }
-      return true;
-    } catch (e) {
-      if (kDebugMode) {
-        print('Error checking location permissions: $e');
-      }
-      return false;
-    }
+  /// The "Use device location" setting. On by default.
+  static Future<bool> isDeviceLocationEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(useDeviceLocationKey) ?? true;
   }
 
-  /// Get current location with caching
+  static Future<void> setDeviceLocationEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(useDeviceLocationKey, enabled);
+    instance.clearCache();
+  }
+
+  /// Current location: GPS when allowed, otherwise the home location.
+  /// Never returns null.
   Future<LocationData?> getCurrentLocation({bool forceRefresh = false}) async {
-    try {
-      // Return cached location if still valid and not forcing refresh
-      if (!forceRefresh && 
-          _lastKnownLocation != null && 
-          _lastLocationUpdate != null &&
-          DateTime.now().difference(_lastLocationUpdate!) < _locationCacheTimeout) {
-        return _lastKnownLocation;
-      }
-
-      // Check permissions
-      bool hasPermission = await checkLocationPermissions();
-      if (!hasPermission) {
-        return _lastKnownLocation; // Return cached location if available
-      }
-
-      // GPS is disabled for now (geolocator is commented out in pubspec),
-      // so use the home location from .env, falling back to a default.
-      final locationData = configuredLocation();
-
-      // Update cache
-      _lastKnownLocation = locationData;
-      _lastLocationUpdate = DateTime.now();
-
-      if (kDebugMode) {
-        print('Location updated: ${locationData.latitude}, ${locationData.longitude}');
-      }
-
-      return locationData;
-    } catch (e) {
-      if (kDebugMode) {
-        print('Error getting current location: $e');
-      }
-      return _lastKnownLocation; // Return cached location if available
+    if (!forceRefresh &&
+        _lastKnownLocation != null &&
+        _lastLocationUpdate != null &&
+        DateTime.now().difference(_lastLocationUpdate!) <
+            _locationCacheTimeout) {
+      return _lastKnownLocation;
     }
+
+    LocationData? location;
+    var source = LocationSource.home;
+    try {
+      if (await isDeviceLocationEnabled()) {
+        location = await _device.currentPosition();
+        if (location != null) source = LocationSource.gps;
+      }
+    } catch (e) {
+      if (kDebugMode) print('GPS unavailable, using home location: $e');
+    }
+    location ??= configuredLocation();
+
+    _lastKnownLocation = location;
+    _lastLocationUpdate = DateTime.now();
+    _lastSource = source;
+    return location;
   }
 
   /// Calculate distance between two points in kilometers
@@ -181,39 +239,22 @@ class LocationService {
     }
   }
 
-  /// Get location updates stream
-  Stream<LocationData> getLocationStream() async* {
-    bool hasPermission = await checkLocationPermissions();
-    if (!hasPermission) return;
-
-    // Mock location stream - yields the same location every 30 seconds
+  /// A fresh location every [interval] (GPS or home location).
+  Stream<LocationData> getLocationStream({
+    Duration interval = const Duration(seconds: 30),
+  }) async* {
     while (true) {
-      await Future.delayed(const Duration(seconds: 30));
-      
-      final locationData = configuredLocation();
-
-      _lastKnownLocation = locationData;
-      _lastLocationUpdate = DateTime.now();
-
-      yield locationData;
+      await Future.delayed(interval);
+      final location = await getCurrentLocation(forceRefresh: true);
+      if (location != null) yield location;
     }
   }
 
-  /// Open location settings
-  Future<void> openLocationSettings() async {
-    // Mock implementation - would open location settings in a real app
-    if (kDebugMode) {
-      print('Mock: Opening location settings');
-    }
-  }
+  /// Opens the phone's location settings (to turn location on).
+  Future<void> openLocationSettings() => _device.openLocationSettings();
 
-  /// Open app settings for location permissions
-  Future<void> openAppSettings() async {
-    // Mock implementation - would open app settings in a real app
-    if (kDebugMode) {
-      print('Mock: Opening app settings');
-    }
-  }
+  /// Opens this app's settings page (to allow location permission).
+  Future<void> openAppSettings() => _device.openAppSettings();
 
   /// Format location for display
   String formatLocation(LocationData location) {
