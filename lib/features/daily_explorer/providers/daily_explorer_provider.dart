@@ -102,6 +102,19 @@ class DailyExplorerProvider extends ChangeNotifier {
     }
   }
 
+  /// True when the current location came from GPS, false when it is the
+  /// home location from `.env` (GPS off, permission denied or no fix).
+  bool get isUsingGps => _locationService.lastSource == LocationSource.gps;
+
+  /// Gets a fresh GPS fix (or the home location) and the weather for it.
+  Future<void> refreshLocationAndWeather() async {
+    await updateLocation(forceRefresh: true);
+    await updateWeather(forceRefresh: true);
+  }
+
+  Future<void> openLocationPermissionSettings() =>
+      _locationService.openAppSettings();
+
   // Update current location
   Future<void> updateLocation({bool forceRefresh = false}) async {
     try {

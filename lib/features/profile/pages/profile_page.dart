@@ -4,6 +4,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'dart:io';
 import '../providers/user_provider.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../../../shared/utils/validators.dart';
 import '../../../widgets/green_pills_wallpaper.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -14,9 +16,7 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  bool _isLoading = false;
   String? _error;
 
   @override
@@ -40,16 +40,13 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _updateProfile({String? name}) async {
-    if (name != null && !_formKey.currentState!.validate()) return;
+    final newName = (name ?? _nameController.text).trim();
+    if (newName.isEmpty) return;
 
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+    setState(() => _error = null);
 
     try {
       final userProvider = context.read<UserProvider>();
-      final newName = name ?? _nameController.text.trim();
       await userProvider.updateDisplayName(newName);
 
       if (mounted) {
@@ -58,27 +55,17 @@ class _ProfilePageState extends State<ProfilePage> {
         );
       }
     } catch (e) {
-      setState(() {
-        _error = e.toString();
-      });
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _error = e.toString());
     }
   }
 
   Future<void> _signOut() async {
-    // There is no '/login' route in the app, so pushing it crashed. Clear the
-    // local profile after a confirmation and go back instead.
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Clear profile?'),
-        content: const Text('Your name and profile picture will be removed '
-            'from this device.'),
+        title: const Text('Sign out?'),
+        content: const Text('Your data stays on this device. '
+            'Log in again to see it.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -86,24 +73,27 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Clear', style: TextStyle(color: Colors.red)),
+            child: const Text('Sign out', style: TextStyle(color: Colors.red)),
           ),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
-    try {
-      await context.read<UserProvider>().signOut();
-      if (mounted) {
-        _nameController.clear();
-        Navigator.of(context).maybePop();
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
-      }
+    final auth = context.read<AuthProvider>();
+    // Close Profile and Settings first; the login screen is shown at the root.
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    await auth.signOut();
+  }
+
+  Future<void> _changePassword() async {
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (_) => const ChangePasswordDialog(),
+    );
+    if (changed == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Password changed')),
+      );
     }
   }
 
@@ -118,8 +108,6 @@ class _ProfilePageState extends State<ProfilePage> {
 
     if (pickedFile != null) {
       try {
-        setState(() => _isLoading = true);
-        
         final file = File(pickedFile.path);
         await context.read<UserProvider>().updateProfileImage(file);
 
@@ -133,10 +121,6 @@ class _ProfilePageState extends State<ProfilePage> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Failed to update profile picture: $e')),
           );
-        }
-      } finally {
-        if (mounted) {
-          setState(() => _isLoading = false);
         }
       }
     }
@@ -154,7 +138,7 @@ class _ProfilePageState extends State<ProfilePage> {
           actions: [
             IconButton(
               icon: const Icon(Icons.logout),
-              tooltip: 'Clear profile',
+              tooltip: 'Sign out',
               onPressed: _signOut,
             ),
           ],
@@ -243,6 +227,14 @@ class _ProfilePageState extends State<ProfilePage> {
                         icon: Icons.email_outlined,
                         label: 'Email',
                         value: user?['email'] as String? ?? 'Not set',
+                      ),
+                      const Divider(),
+                      _buildInfoRow(
+                        context,
+                        icon: Icons.lock_outline,
+                        label: 'Password',
+                        value: 'Change password',
+                        onTap: _changePassword,
                       ),
                       const Divider(),
                       _buildInfoRow(
@@ -355,4 +347,101 @@ class _ProfilePageState extends State<ProfilePage> {
       onSave(result);
     }
   }
-} 
+}
+
+/// Asks for the current password and a new one. Pops `true` on success.
+class ChangePasswordDialog extends StatefulWidget {
+  const ChangePasswordDialog({super.key});
+
+  @override
+  State<ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+}
+
+class _ChangePasswordDialogState extends State<ChangePasswordDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _current = TextEditingController();
+  final _next = TextEditingController();
+  final _confirm = TextEditingController();
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _next.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await context.read<AuthProvider>().changePassword(
+            currentPassword: _current.text,
+            newPassword: _next.text,
+          );
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Change password'),
+      content: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _current,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Current password'),
+                validator: (v) =>
+                    (v == null || v.isEmpty) ? 'Enter your current password' : null,
+              ),
+              TextFormField(
+                controller: _next,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'New password'),
+                validator: PasswordValidator.validatePassword,
+              ),
+              TextFormField(
+                controller: _confirm,
+                obscureText: true,
+                decoration:
+                    const InputDecoration(labelText: 'Confirm new password'),
+                validator: (v) =>
+                    v != _next.text ? 'Passwords do not match' : null,
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(_error!,
+                    style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _save,
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+}

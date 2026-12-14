@@ -19,6 +19,7 @@ import 'core/initialization/app_initializer.dart';
 import 'core/theme/app_theme.dart';
 import 'features/finances/models/financial_transaction.dart';
 import 'features/finances/providers/transaction_provider.dart';
+import 'features/auth/pages/auth_gate.dart';
 import 'features/auth/providers/auth_provider.dart';
 import 'features/profile/providers/user_provider.dart';
 import 'features/daily_explorer/providers/daily_explorer_provider.dart';
@@ -64,7 +65,11 @@ void main() async {
         ChangeNotifierProvider(create: (_) => DocumentProvider()),
         ChangeNotifierProvider(create: (_) => ItineraryProvider()),
         ChangeNotifierProvider(create: (_) => AuthProvider()),
-        ChangeNotifierProvider(create: (_) => UserProvider()),
+        // The profile follows whoever is signed in.
+        ChangeNotifierProxyProvider<AuthProvider, UserProvider>(
+          create: (_) => UserProvider(),
+          update: (_, auth, profile) => profile!..attach(auth),
+        ),
         ChangeNotifierProvider(create: (_) => DailyExplorerProvider()),
         // Documents screen (separate from the per-trip documents above).
         ChangeNotifierProvider(create: (_) => library_docs.DocumentProvider()),
@@ -108,8 +113,11 @@ class MyApp extends StatelessWidget {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: context.watch<ThemeProvider>().mode,
-      home: ModernBackground(
-        child: const HomeScreen(),
+      // Nobody signed in: login screen. Signed in: the home screen.
+      home: const AuthGate(
+        child: ModernBackground(
+          child: HomeScreen(),
+        ),
       ),
       routes: {
         '/budgets': (context) => ModernBackground(

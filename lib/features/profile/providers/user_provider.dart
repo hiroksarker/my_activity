@@ -1,39 +1,61 @@
-import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:logger/logger.dart';
 import 'dart:io';
-import 'package:path_provider/path_provider.dart';
-import 'dart:convert';
 
+import 'package:flutter/material.dart';
+import 'package:logger/logger.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../auth/providers/auth_provider.dart';
+
+/// Profile of the signed-in user: display name and profile photo.
+///
+/// The account itself (email, password, session) lives in [AuthProvider];
+/// this provider follows it, so the profile always shows the current user.
 class UserProvider extends ChangeNotifier {
   final _logger = Logger();
   final _prefs = SharedPreferences.getInstance();
-  Map<String, dynamic>? _user;
+  AuthProvider? _auth;
   String? _profileImagePath;
   bool _isLoading = false;
 
-  Map<String, dynamic>? get user => _user;
-  String? get profileImagePath => _profileImagePath;
-  bool get isLoading => _isLoading;
-  bool get isAuthenticated => _user != null;
-
   UserProvider() {
-    _init();
+    _loadProfileImage();
   }
 
-  Future<void> _init() async {
-    final prefs = await _prefs;
-    final userData = prefs.getString('user_data');
-    if (userData != null) {
-      _user = json.decode(userData);
-      _profileImagePath = prefs.getString('profile_image_path');
+  /// Connects this provider to the account provider. Safe to call often.
+  void attach(AuthProvider auth) {
+    if (identical(auth, _auth)) return;
+    _auth?.removeListener(_onAuthChanged);
+    _auth = auth;
+    auth.addListener(_onAuthChanged);
+  }
+
+  String? _lastEmail;
+  void _onAuthChanged() {
+    final email = _auth?.user?['email'] as String?;
+    if (email != _lastEmail) {
+      _lastEmail = email;
+      _loadProfileImage();
+    } else {
       notifyListeners();
     }
   }
 
+  Map<String, dynamic>? get user => _auth?.user;
+  String? get profileImagePath => _profileImagePath;
+  bool get isLoading => _isLoading;
+  bool get isAuthenticated => _auth?.isAuthenticated ?? false;
+
+  /// Photos are kept per account, so two people on one phone don't mix them.
+  String get _imageKey {
+    final email = _auth?.user?['email'] as String?;
+    return email == null ? 'profile_image_path' : 'profile_image_path_$email';
+  }
+
   Future<void> _loadProfileImage() async {
     final prefs = await _prefs;
-    _profileImagePath = prefs.getString('profile_image_path');
+    final path = prefs.getString(_imageKey);
+    _profileImagePath = path != null && File(path).existsSync() ? path : null;
     notifyListeners();
   }
 
@@ -42,25 +64,24 @@ class UserProvider extends ChangeNotifier {
       _isLoading = true;
       notifyListeners();
 
-      // Get app's local directory
       final appDir = await getApplicationDocumentsDirectory();
       final profileDir = Directory('${appDir.path}/profile_images');
       if (!await profileDir.exists()) {
         await profileDir.create(recursive: true);
       }
 
-      // Generate unique filename
       final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final filename = 'profile_$timestamp.jpg';
-      final targetPath = '${profileDir.path}/$filename';
-
-      // Copy image to app's local storage
+      final targetPath = '${profileDir.path}/profile_$timestamp.jpg';
       await imageFile.copy(targetPath);
 
-      // Save path to preferences
       final prefs = await _prefs;
-      await prefs.setString('profile_image_path', targetPath);
-      
+      final old = prefs.getString(_imageKey);
+      await prefs.setString(_imageKey, targetPath);
+      if (old != null && old != targetPath) {
+        final oldFile = File(old);
+        if (await oldFile.exists()) await oldFile.delete();
+      }
+
       _profileImagePath = targetPath;
       _logger.i('Profile image updated successfully');
     } catch (e) {
@@ -73,44 +94,29 @@ class UserProvider extends ChangeNotifier {
   }
 
   Future<void> updateDisplayName(String name) async {
+    final auth = _auth;
+    if (auth == null || !auth.isAuthenticated) {
+      throw Exception('Please sign in first.');
+    }
     try {
       _isLoading = true;
       notifyListeners();
-
-      final prefs = await _prefs;
-      final userData = prefs.getString('user_data');
-      // The app has no sign-in screen, so create a local profile the first
-      // time a name is saved instead of failing with "No user logged in".
-      final Map<String, dynamic> user = userData == null
-          ? {'createdAt': DateTime.now().toIso8601String()}
-          : Map<String, dynamic>.from(json.decode(userData) as Map);
-      user['name'] = name;
-      
-      await prefs.setString('user_data', json.encode(user));
-      _user = user;
-      
+      await auth.updateName(name);
       _logger.i('Display name updated successfully');
-    } catch (e) {
-      _logger.e('Failed to update display name: $e');
-      rethrow;
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
+  /// Signs the current user out. The profile photo stays for next time.
   Future<void> signOut() async {
-    try {
-      final prefs = await _prefs;
-      await prefs.remove('user_data');
-      await prefs.remove('profile_image_path');
-      _user = null;
-      _profileImagePath = null;
-      _logger.i('User signed out successfully');
-      notifyListeners();
-    } catch (e) {
-      _logger.e('Failed to sign out: $e');
-      rethrow;
-    }
+    await _auth?.signOut();
   }
-} 
+
+  @override
+  void dispose() {
+    _auth?.removeListener(_onAuthChanged);
+    super.dispose();
+  }
+}

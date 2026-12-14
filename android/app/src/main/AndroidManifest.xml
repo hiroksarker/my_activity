@@ -1,5 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.hs.my_activity">
+    <!-- Weather (Open-Meteo) and PocketBase sync. Debug builds already had
+         this; release builds need it too. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Device GPS for weather and smart suggestions (asked at runtime). -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <application
         android:label="my_activity"
         android:name="${applicationName}"

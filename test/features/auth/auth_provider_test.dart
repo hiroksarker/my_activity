@@ -1,0 +1,115 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:my_activity/features/auth/providers/auth_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Future<AuthProvider> _ready([Map<String, Object> values = const {}]) async {
+  SharedPreferences.setMockInitialValues(values);
+  final auth = AuthProvider();
+  while (!auth.isReady) {
+    await Future<void>.delayed(Duration.zero);
+  }
+  return auth;
+}
+
+void main() {
+  test('starts signed out on a fresh install', () async {
+    final auth = await _ready();
+    expect(auth.isAuthenticated, isFalse);
+  });
+
+  test('a name-only profile from older builds is not a session', () async {
+    final auth = await _ready({'user_data': json.encode({'name': 'Hirok'})});
+    expect(auth.isAuthenticated, isFalse);
+  });
+
+  test('sign up signs in, hides the password and salts the hash', () async {
+    final auth = await _ready();
+    await auth.signUp(email: ' Me@Example.com ', password: 'Secret#123', name: 'Me');
+
+    expect(auth.isAuthenticated, isTrue);
+    expect(auth.user!['email'], 'me@example.com');
+    expect(auth.user!.containsKey('password'), isFalse);
+
+    final prefs = await SharedPreferences.getInstance();
+    final record = json.decode(prefs.getString('user_me@example.com')!) as Map;
+    expect(record['salt'], isNotEmpty);
+    expect(record['password'],
+        isNot(sha256.convert(utf8.encode('Secret#123')).toString()));
+  });
+
+  test('duplicate email is refused', () async {
+    final auth = await _ready();
+    await auth.signUp(email: 'a@b.co', password: 'Secret#123');
+    await auth.signOut();
+    expect(() => auth.signUp(email: 'A@B.co', password: 'x'),
+        throwsA(isA<AuthException>()));
+  });
+
+  test('sign out, wrong password, then right password', () async {
+    final auth = await _ready();
+    await auth.signUp(email: 'a@b.co', password: 'Secret#123');
+    await auth.signOut();
+    expect(auth.isAuthenticated, isFalse);
+
+    await expectLater(auth.signIn(email: 'a@b.co', password: 'nope'),
+        throwsA(isA<AuthException>()));
+    expect(auth.isAuthenticated, isFalse);
+
+    await auth.signIn(email: 'A@B.CO', password: 'Secret#123');
+    expect(auth.isAuthenticated, isTrue);
+  });
+
+  test('session survives a restart', () async {
+    final auth = await _ready();
+    await auth.signUp(email: 'a@b.co', password: 'Secret#123', name: 'A');
+    final restarted = AuthProvider();
+    while (!restarted.isReady) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(restarted.user!['name'], 'A');
+  });
+
+  test('old unsalted accounts still log in and get upgraded', () async {
+    final legacyHash = sha256.convert(utf8.encode('Secret#123')).toString();
+    final auth = await _ready({
+      'user_Old@Mail.com':
+          json.encode({'email': 'Old@Mail.com', 'password': legacyHash}),
+    });
+    await auth.signIn(email: 'Old@Mail.com', password: 'Secret#123');
+    expect(auth.isAuthenticated, isTrue);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('user_Old@Mail.com'), isNull);
+    final record = json.decode(prefs.getString('user_old@mail.com')!) as Map;
+    expect(record['salt'], isNotNull);
+
+    await auth.signOut();
+    await auth.signIn(email: 'old@mail.com', password: 'Secret#123');
+    expect(auth.isAuthenticated, isTrue);
+  });
+
+  test('change password needs the current one', () async {
+    final auth = await _ready();
+    await auth.signUp(email: 'a@b.co', password: 'Secret#123');
+    await expectLater(
+        auth.changePassword(currentPassword: 'bad', newPassword: 'New#12345'),
+        throwsA(isA<AuthException>()));
+    await auth.changePassword(
+        currentPassword: 'Secret#123', newPassword: 'New#12345');
+    await auth.signOut();
+    await auth.signIn(email: 'a@b.co', password: 'New#12345');
+    expect(auth.isAuthenticated, isTrue);
+  });
+
+  test('updateName changes the session and the account', () async {
+    final auth = await _ready();
+    await auth.signUp(email: 'a@b.co', password: 'Secret#123', name: 'Old');
+    await auth.updateName('New');
+    await auth.signOut();
+    await auth.signIn(email: 'a@b.co', password: 'Secret#123');
+    expect(auth.user!['name'], 'New');
+  });
+}

@@ -20,7 +20,6 @@ class _SignUpPageState extends State<SignUpPage> {
   final _logger = Logger();
   bool _isLoading = false;
   String? _error;
-  double _passwordStrength = 0.0;
 
   @override
   void dispose() {
@@ -31,71 +30,28 @@ class _SignUpPageState extends State<SignUpPage> {
     super.dispose();
   }
 
-  String _getErrorMessage(dynamic error) {
-    final errorMessage = error.toString();
-    if (errorMessage.contains('Email already registered')) {
-      return 'This email is already registered. Please use a different email or try logging in.';
-    } else if (errorMessage.contains('Invalid password')) {
-      return 'The password is too weak. Please use a stronger password.';
-    }
-    return errorMessage;
-  }
-
   Future<void> _signUp() async {
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
 
     try {
+      // Creating the account also signs it in. The sign-in screen sits under
+      // this page, so go back to it and let AuthGate show the home screen.
       await context.read<AuthProvider>().signUp(
-        email: _emailController.text,
-        password: _passwordController.text,
-        name: _nameController.text,
-      );
-
-      if (mounted) {
-        // Show verification email sent dialog
-        await showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (context) => AlertDialog(
-            title: const Text('Verify Your Email'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'A verification email has been sent to your email address. '
-                  'Please check your inbox and verify your email before signing in.',
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Email: ${_emailController.text}',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  Navigator.of(context).pop(); // Return to login page
-                },
-                child: const Text('OK'),
-              ),
-            ],
-          ),
-        );
-      }
+            email: _emailController.text,
+            password: _passwordController.text,
+            name: _nameController.text,
+          );
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (e) {
-      _logger.e('Sign up error', error: e, stackTrace: StackTrace.current);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_getErrorMessage(e))),
-      );
+      _logger.e('Sign up error', error: e);
+      if (mounted) setState(() => _error = e.toString());
     } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -148,7 +104,7 @@ class _SignUpPageState extends State<SignUpPage> {
                 ),
                 textCapitalization: TextCapitalization.words,
                 validator: (value) {
-                  if (value == null || value.isEmpty) {
+                  if (value == null || value.trim().isEmpty) {
                     return 'Please enter your name';
                   }
                   return null;
@@ -163,10 +119,11 @@ class _SignUpPageState extends State<SignUpPage> {
                 ),
                 keyboardType: TextInputType.emailAddress,
                 validator: (value) {
-                  if (value == null || value.isEmpty) {
+                  final v = value?.trim() ?? '';
+                  if (v.isEmpty) {
                     return 'Please enter your email';
                   }
-                  if (!value.contains('@')) {
+                  if (!v.contains('@') || !v.contains('.')) {
                     return 'Please enter a valid email';
                   }
                   return null;
@@ -180,11 +137,7 @@ class _SignUpPageState extends State<SignUpPage> {
                   border: OutlineInputBorder(),
                 ),
                 obscureText: true,
-                onChanged: (value) {
-                  setState(() {
-                    _passwordStrength = PasswordValidator.getPasswordStrength(value);
-                  });
-                },
+                onChanged: (_) => setState(() {}),
                 validator: PasswordValidator.validatePassword,
               ),
               _buildPasswordStrengthIndicator(),

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../activities/providers/activity_provider.dart';
@@ -7,10 +9,13 @@ import '../../finances/screens/modern_finance_screen.dart';
 import 'activity_list_screen.dart';
 import '../../budgets/pages/budgets_list_page.dart';
 import '../../daily_explorer/screens/daily_dashboard_screen.dart';
+import '../../daily_explorer/providers/daily_explorer_provider.dart';
 import '../../calendar/pages/calendar_page.dart';
 import '../../../core/theme/app_theme.dart';
 import 'package:image_picker/image_picker.dart';
 import '../widgets/activity_form_dialog.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../../profile/providers/user_provider.dart';
 import '../../documents/providers/document_provider.dart' as library_docs;
 
 class HomeScreen extends StatefulWidget {
@@ -66,29 +71,42 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    const CircleAvatar(
-                      radius: 30,
-                      backgroundColor: Colors.white24,
-                      child: Icon(
-                        Icons.person,
-                        size: 35,
-                        color: Colors.white,
-                      ),
-                    ),
+                    Builder(builder: (context) {
+                      final profile = context.watch<UserProvider>();
+                      final imagePath = profile.profileImagePath;
+                      return CircleAvatar(
+                        radius: 30,
+                        backgroundColor: Colors.white24,
+                        backgroundImage:
+                            imagePath != null ? FileImage(File(imagePath)) : null,
+                        child: imagePath == null
+                            ? const Icon(Icons.person, size: 35, color: Colors.white)
+                            : null,
+                      );
+                    }),
                     const SizedBox(height: 12),
-                    Text(
-                      'My Activity',
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      'Your personal companion',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Colors.white70,
-                      ),
-                    ),
+                    Builder(builder: (context) {
+                      final user = context.watch<AuthProvider>().user;
+                      final name = (user?['name'] as String?)?.trim();
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name == null || name.isEmpty ? 'My Activity' : name,
+                            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            user?['email'] as String? ?? 'Your personal companion',
+                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ],
+                      );
+                    }),
                   ],
                 ),
               ),
@@ -187,6 +205,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   onTap: () {
                     Navigator.pop(context);
                     Navigator.pushNamed(context, '/settings');
+                  },
+                ),
+                _buildDrawerItem(
+                  context,
+                  icon: Icons.logout,
+                  title: 'Sign out',
+                  subtitle: 'Log out of this device',
+                  onTap: () {
+                    Navigator.pop(context);
+                    context.read<AuthProvider>().signOut();
                   },
                 ),
               ],
@@ -432,11 +460,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: Colors.red,
                         onTap: () {
                           Navigator.pop(context);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                                content: Text('GPS is turned off in this version. '
-                                    'Set HOME_LATITUDE / HOME_LONGITUDE in .env.')),
-                          );
+                          _refreshLocation(this.context);
                         },
                       ),
                       _buildActionButton(
@@ -459,6 +483,32 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+  }
+
+  /// Gets a fresh GPS fix and the weather for it, then says which location
+  /// is in use. If GPS is not available it offers the permission settings.
+  Future<void> _refreshLocation(BuildContext context) async {
+    final explorer = context.read<DailyExplorerProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Finding your location...')),
+    );
+    await explorer.refreshLocationAndWeather();
+    final place = explorer.currentLocation?.address ?? 'home';
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        explorer.isUsingGps
+            ? const SnackBar(content: Text('Location updated from GPS'))
+            : SnackBar(
+                content: Text('GPS is not available, using $place. '
+                    'Allow location access to use GPS.'),
+                action: SnackBarAction(
+                  label: 'Settings',
+                  onPressed: explorer.openLocationPermissionSettings,
+                ),
+              ),
+      );
   }
 
   Widget? _buildContextualFAB(BuildContext context) {
