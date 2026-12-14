@@ -21,13 +21,14 @@ void main() {
 
       // Verify that the screen renders
       expect(find.byType(DailyDashboardScreen), findsOneWidget);
-      
+
       // Verify that key UI elements are present
       expect(find.text('Daily Explorer'), findsOneWidget);
-      expect(find.byType(FloatingActionButton), findsOneWidget);
+      // The floating action button belongs to HomeScreen, not this screen.
     });
 
-    testWidgets('should show empty state when no activities', (WidgetTester tester) async {
+    testWidgets('should show empty state when no activities',
+        (WidgetTester tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
@@ -45,7 +46,8 @@ void main() {
       expect(find.text('No Activities Today'), findsOneWidget);
     });
 
-    testWidgets('should show quick action buttons', (WidgetTester tester) async {
+    testWidgets('should show quick action buttons',
+        (WidgetTester tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,

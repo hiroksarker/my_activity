@@ -8,7 +8,6 @@ import 'features/home/screens/home_screen.dart';
 import 'features/finances/screens/modern_finance_screen.dart';
 import 'features/finances/screens/transaction_details_screen.dart';
 import 'shared/services/logger_service.dart';
-import 'features/activities/models/activity.dart';
 import 'features/budgets/providers/trip_provider.dart';
 import 'features/budgets/providers/expense_provider.dart';
 import 'features/budgets/pages/budgets_list_page.dart';
@@ -32,13 +31,19 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LoggerService.initialize();
 
-  // Load environment variables
-  await dotenv.load(fileName: ".env");
+  // Load environment variables. A missing or empty .env must not crash the
+  // app on start-up; every value read from it already has a fallback.
+  try {
+    await dotenv.load(fileName: '.env', isOptional: true);
+  } catch (e) {
+    LoggerService.logger.w('Could not load .env, using defaults: $e');
+    dotenv.testLoad(fileInput: '');
+  }
 
   // Initialize database using AppInitializer
   final database = await openDatabase(
     join(await getDatabasesPath(), 'my_activity.db'),
-    version: 9,
+    version: AppInitializer.databaseVersion,
     onCreate: (db, version) async {
       await AppInitializer.createTables(db);
     },

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../providers/transaction_provider.dart';
-import '../models/transaction_history.dart';
 
 class TransactionHistoryScreen extends StatelessWidget {
   final String transactionId;

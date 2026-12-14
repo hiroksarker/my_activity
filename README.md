@@ -4,6 +4,15 @@ A comprehensive Flutter application for managing personal activities, tasks, fin
 
 ## 🚀 Recent Updates
 
+### Smart Features
+- **Smart Suggestions (Daily Explorer)**: on-device tips built from today's plan,
+  the clock and live weather: leave-now and flight reminders, schedule clashes,
+  rain warnings for outdoor plans, heat advice, free-time ideas and meal breaks.
+- **Live weather**: uses the free [Open-Meteo](https://open-meteo.com) API, no API key needed.
+- **Productivity Insights (Analytics)**: completion rate, week-over-week trend,
+  streaks, best weekday, open high-priority and stale items, plus a 14-day
+  added vs completed chart. Everything is computed on the device.
+
 ### Context-Aware Navigation (Latest)
 - **Smart Floating Action Buttons**: Each tab now has its own contextual floating action button
   - **Explorer**: Purple camera button for capturing activities and moments
@@ -240,9 +249,9 @@ flutter test --coverage
    ```
 
 3. **Environment Setup**
-   - Copy `.env.example` to `.env`
-   - Configure environment variables
-   - Set up Firebase (if needed)
+   - `cp .env.example .env` (the build needs a `.env` file, even an empty one)
+   - Set `HOME_LATITUDE` / `HOME_LONGITUDE` for local weather and
+     `POCKETBASE_URL` for the Daily Explorer server
 
 4. **Running the App**
    ```bash

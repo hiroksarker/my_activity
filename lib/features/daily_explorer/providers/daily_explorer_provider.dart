@@ -5,6 +5,7 @@ import '../models/travel_memory.dart';
 import '../services/pocketbase_service.dart';
 import '../services/location_service.dart';
 import '../services/weather_service.dart';
+import '../services/smart_suggestions.dart';
 
 class DailyExplorerProvider extends ChangeNotifier {
   final PocketBaseService _pocketbaseService = PocketBaseService();
@@ -30,6 +31,41 @@ class DailyExplorerProvider extends ChangeNotifier {
   WeatherData? get currentWeather => _currentWeather;
   bool get isLoading => _isLoading;
   String? get error => _error;
+
+  /// Context-aware tips from today's plan, the time and the weather.
+  List<SmartSuggestion> get suggestions => SmartSuggestionEngine.build(
+        activities: _todayActivities,
+        weather: _currentWeather,
+      );
+
+  /// Reloads everything shown on the dashboard.
+  Future<void> refreshAll({bool forceRefresh = false}) async {
+    await Future.wait([
+      loadTodayActivities(),
+      loadActiveAlerts(),
+      updateLocation(forceRefresh: forceRefresh),
+    ]);
+    // Weather depends on the location, so fetch it after.
+    await updateWeather(forceRefresh: forceRefresh);
+  }
+
+  /// Hides an alert right away and marks it dismissed on the server. If the
+  /// server call fails the alert comes back.
+  Future<void> dismissAlert(TravelAlert alert) async {
+    final index = _activeAlerts.indexWhere((a) => a.id == alert.id);
+    if (index == -1) return;
+    _activeAlerts = List.of(_activeAlerts)..removeAt(index);
+    notifyListeners();
+    try {
+      await _pocketbaseService.dismissAlert(alert.id);
+    } catch (e) {
+      if (kDebugMode) print('Error dismissing alert: $e');
+      _activeAlerts = List.of(_activeAlerts)
+        ..insert(index.clamp(0, _activeAlerts.length), alert);
+      notifyListeners();
+      rethrow;
+    }
+  }
 
   // Load today's activities
   Future<void> loadTodayActivities() async {
@@ -100,18 +136,11 @@ class DailyExplorerProvider extends ChangeNotifier {
 
   void _updateCurrentActivity() {
     final now = DateTime.now();
-    
-    try {
-      _currentActivity = _todayActivities.firstWhere(
-        (activity) => 
-            activity.startTime.isBefore(now) && 
-            activity.endTime.isAfter(now) &&
-            activity.status == ActivityStatus.active,
-      );
-    } catch (e) {
-      _currentActivity = null;
-    }
-    
+    // Use the clock, not only the stored status: an "upcoming" activity whose
+    // start time has passed is the one happening now.
+    final running = _todayActivities
+        .where((a) => a.effectiveStatusAt(now) == ActivityStatus.active);
+    _currentActivity = running.isEmpty ? null : running.first;
     notifyListeners();
   }
 

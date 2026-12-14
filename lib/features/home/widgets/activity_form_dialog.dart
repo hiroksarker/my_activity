@@ -6,7 +6,6 @@ import '../../activities/providers/activity_provider.dart';
 import '../../../core/design_system/forms/modern_form_scaffold.dart';
 import '../../../core/design_system/forms/modern_text_field.dart';
 import '../../../core/design_system/forms/modern_dropdown.dart';
-import '../../../core/design_system/forms/form_spacing.dart';
 
 class ActivityFormDialog extends StatefulWidget {
   final Activity? activity;

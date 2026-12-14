@@ -4,9 +4,7 @@ import 'package:intl/intl.dart';
 import '../models/travel_activity.dart';
 import '../models/travel_alert.dart';
 import '../providers/daily_explorer_provider.dart';
-import '../services/location_service.dart';
-import '../services/weather_service.dart';
-import '../../../widgets/modern_background.dart';
+import '../services/smart_suggestions.dart';
 import '../../../widgets/modern_card.dart' as custom_card;
 import '../../../widgets/empty_state.dart' as custom_empty;
 import '../../../core/theme/app_theme.dart';
@@ -33,14 +31,11 @@ class _DailyDashboardScreenState extends State<DailyDashboardScreen> with Automa
     });
   }
 
-  Future<void> _loadDashboardData() async {
-    final provider = context.read<DailyExplorerProvider>();
-    await Future.wait([
-      provider.loadTodayActivities(),
-      provider.loadActiveAlerts(),
-      provider.updateLocation(),
-      provider.updateWeather(),
-    ]);
+  Future<void> _loadDashboardData({bool forceRefresh = false}) async {
+    if (!mounted) return;
+    await context
+        .read<DailyExplorerProvider>()
+        .refreshAll(forceRefresh: forceRefresh);
   }
 
   @override
@@ -53,8 +48,9 @@ class _DailyDashboardScreenState extends State<DailyDashboardScreen> with Automa
         builder: (context, provider, child) {
           return RefreshIndicator(
             key: _refreshKey,
-            onRefresh: _loadDashboardData,
+            onRefresh: () => _loadDashboardData(forceRefresh: true),
             child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 // App Bar with Location and Weather
                 SliverAppBar(
@@ -118,10 +114,21 @@ class _DailyDashboardScreenState extends State<DailyDashboardScreen> with Automa
                   ),
                 ),
 
+                if (provider.error != null)
+                  SliverToBoxAdapter(
+                    child: _buildErrorBanner(provider.error!),
+                  ),
+
                 // Active Alerts
                 if (provider.activeAlerts.isNotEmpty)
                   SliverToBoxAdapter(
                     child: _buildAlertsSection(provider.activeAlerts),
+                  ),
+
+                // Smart suggestions
+                if (provider.suggestions.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: _buildSuggestionsSection(provider.suggestions),
                   ),
 
                 // Current Activity
@@ -271,10 +278,108 @@ class _DailyDashboardScreenState extends State<DailyDashboardScreen> with Automa
             ),
           ),
           IconButton(
-            onPressed: () {
-              // TODO: Dismiss alert
-            },
+            tooltip: 'Dismiss',
+            onPressed: () => _dismissAlert(alert),
             icon: const Icon(Icons.close, size: 20),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _dismissAlert(TravelAlert alert) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await context.read<DailyExplorerProvider>().dismissAlert(alert);
+    } catch (_) {
+      messenger?.showSnackBar(
+        const SnackBar(content: Text('Could not dismiss the alert. Try again.')),
+      );
+    }
+  }
+
+  Widget _buildErrorBanner(String message) {
+    return custom_card.ModernCard(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off, color: AppTheme.error),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Could not reach the Daily Explorer server. '
+              'Pull down to try again.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          TextButton(
+            onPressed: () => _loadDashboardData(forceRefresh: true),
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSuggestionsSection(List<SmartSuggestion> suggestions) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const custom_header.SectionHeader(
+          title: 'Smart Suggestions',
+          subtitle: 'Based on your plan, the time and the weather',
+        ),
+        ...suggestions.map(_buildSuggestionCard),
+      ],
+    );
+  }
+
+  Widget _buildSuggestionCard(SmartSuggestion suggestion) {
+    final color = switch (suggestion.priority) {
+      SuggestionPriority.high => AppTheme.warning,
+      SuggestionPriority.medium => AppTheme.primaryBlue,
+      SuggestionPriority.low => AppTheme.success,
+    };
+    final icon = switch (suggestion.kind) {
+      SuggestionKind.weather => Icons.umbrella,
+      SuggestionKind.timing => Icons.schedule,
+      SuggestionKind.conflict => Icons.event_busy,
+      SuggestionKind.freeTime => Icons.hourglass_empty,
+      SuggestionKind.wellbeing => Icons.local_drink,
+      SuggestionKind.idea => Icons.auto_awesome,
+    };
+
+    return custom_card.ModernCard(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  suggestion.title,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  suggestion.message,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -389,12 +494,18 @@ class _DailyDashboardScreenState extends State<DailyDashboardScreen> with Automa
   }
 
   Widget _buildActivitiesSection(DailyExplorerProvider provider) {
-    final upcomingActivities = provider.todayActivities
-        .where((a) => a.status == ActivityStatus.upcoming)
-        .toList();
-    
+    final now = DateTime.now();
+    final current = provider.currentActivity;
+    final upcomingActivities = provider.todayActivities.where((a) {
+      final status = a.effectiveStatusAt(now);
+      return a.id != current?.id &&
+          (status == ActivityStatus.upcoming ||
+              status == ActivityStatus.delayed ||
+              status == ActivityStatus.active);
+    }).toList();
+
     final completedActivities = provider.todayActivities
-        .where((a) => a.status == ActivityStatus.completed)
+        .where((a) => a.effectiveStatusAt(now) == ActivityStatus.completed)
         .toList();
 
     return Column(
@@ -428,7 +539,8 @@ class _DailyDashboardScreenState extends State<DailyDashboardScreen> with Automa
   }
 
   Widget _buildActivityCard(TravelActivity activity) {
-    final isCompleted = activity.status == ActivityStatus.completed;
+    final isCompleted =
+        activity.effectiveStatusAt(DateTime.now()) == ActivityStatus.completed;
     
     return custom_card.ModernCard(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -484,7 +596,7 @@ class _DailyDashboardScreenState extends State<DailyDashboardScreen> with Automa
               ),
               const SizedBox(height: 2),
               Text(
-                activity.statusDisplayName,
+                isCompleted ? 'Completed' : activity.statusDisplayName,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: isCompleted ? AppTheme.success : AppTheme.primaryBlue,
                 ),

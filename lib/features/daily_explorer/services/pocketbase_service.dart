@@ -1,13 +1,18 @@
 import 'package:pocketbase/pocketbase.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../models/travel_activity.dart';
 import '../models/travel_alert.dart';
 import '../models/travel_memory.dart';
 
 class PocketBaseService {
-  static const String _baseUrl = kDebugMode 
-      ? 'http://localhost:8090' 
-      : 'https://your-production-url.com';
+  /// PocketBase URL. Set `POCKETBASE_URL` in `.env`; on an Android emulator
+  /// use `http://10.0.2.2:8090`, because `localhost` there is the emulator.
+  static String get _baseUrl {
+    final fromEnv = dotenv.isInitialized ? dotenv.maybeGet('POCKETBASE_URL') : null;
+    if (fromEnv != null && fromEnv.trim().isNotEmpty) return fromEnv.trim();
+    return kDebugMode ? 'http://localhost:8090' : 'https://your-production-url.com';
+  }
   
   late final PocketBase _pb;
   
@@ -66,6 +71,10 @@ class PocketBaseService {
   }
 
   // Travel Activities CRUD
+
+  /// Activities that overlap the given window. An activity that started
+  /// before [startDate] but is still running, or one that ends after
+  /// [endDate], is included (the old filter dropped both).
   Future<List<TravelActivity>> getActivities({
     DateTime? startDate,
     DateTime? endDate,
@@ -73,29 +82,31 @@ class PocketBaseService {
   }) async {
     try {
       final filters = <String>[];
-      
+      final params = <String, dynamic>{};
+
       if (currentUserId != null) {
-        filters.add('userId = "${currentUserId!}"');
+        filters.add('userId = {:userId}');
+        params['userId'] = currentUserId;
       }
-      
-      if (startDate != null) {
-        filters.add('startTime >= "${startDate.toIso8601String()}"');
-      }
-      
       if (endDate != null) {
-        filters.add('endTime <= "${endDate.toIso8601String()}"');
+        filters.add('startTime < {:endDate}');
+        params['endDate'] = endDate;
       }
-      
+      if (startDate != null) {
+        filters.add('endTime > {:startDate}');
+        params['startDate'] = startDate;
+      }
       if (status != null) {
-        filters.add('status = "${status.name}"');
+        filters.add('status = {:status}');
+        params['status'] = status.name;
       }
 
-      final records = await _pb.collection(activitiesCollection).getList(
-        filter: filters.join(' && '),
+      final records = await _pb.collection(activitiesCollection).getFullList(
+        filter: _pb.filter(filters.join(' && '), params),
         sort: 'startTime',
       );
 
-      return records.items
+      return records
           .map((record) => TravelActivity.fromJson(record.toJson()))
           .toList();
     } catch (e) {
@@ -105,9 +116,11 @@ class PocketBaseService {
 
   Future<TravelActivity> createActivity(TravelActivity activity) async {
     try {
-      final data = activity.toJson();
+      final data = activity.toJson()
+        ..remove('id') // Let PocketBase generate the ID
+        ..remove('created')
+        ..remove('updated');
       data['userId'] = currentUserId;
-      data.remove('id'); // Let PocketBase generate the ID
       
       final record = await _pb.collection(activitiesCollection).create(body: data);
       return TravelActivity.fromJson(record.toJson());
@@ -118,8 +131,11 @@ class PocketBaseService {
 
   Future<TravelActivity> updateActivity(TravelActivity activity) async {
     try {
-      final data = activity.toJson();
-      data['updatedAt'] = DateTime.now().toIso8601String();
+      final data = activity.toJson()
+        // `created`/`updated` are managed by PocketBase itself.
+        ..remove('id')
+        ..remove('created')
+        ..remove('updated');
       
       final record = await _pb.collection(activitiesCollection).update(
         activity.id,
@@ -145,24 +161,34 @@ class PocketBaseService {
   }) async {
     try {
       final filters = <String>[];
-      
+      final params = <String, dynamic>{};
+
       if (currentUserId != null) {
-        filters.add('userId = "${currentUserId!}"');
+        filters.add('userId = {:userId}');
+        params['userId'] = currentUserId;
       }
-      
+
       if (activeOnly) {
         filters.add('isDismissed = false');
-        filters.add('(expiresAt = "" || expiresAt > "${DateTime.now().toIso8601String()}")');
+        filters.add('(expiresAt = "" || expiresAt > {:now})');
+        params['now'] = DateTime.now();
       }
 
-      final records = await _pb.collection(alertsCollection).getList(
-        filter: filters.join(' && '),
-        sort: '-priority,-timestamp',
+      final records = await _pb.collection(alertsCollection).getFullList(
+        filter: _pb.filter(filters.join(' && '), params),
+        sort: '-timestamp',
       );
 
-      return records.items
+      final alerts = records
           .map((record) => TravelAlert.fromJson(record.toJson()))
           .toList();
+      // Priority is stored as text, so sorting on the server would order it
+      // alphabetically (medium, low, high, critical). Sort by severity here.
+      alerts.sort((a, b) {
+        final byPriority = b.priority.index.compareTo(a.priority.index);
+        return byPriority != 0 ? byPriority : b.timestamp.compareTo(a.timestamp);
+      });
+      return alerts;
     } catch (e) {
       throw Exception('Failed to get alerts: $e');
     }
@@ -212,26 +238,31 @@ class PocketBaseService {
       final filters = <String>[];
       
       if (currentUserId != null) {
-        filters.add('userId = "${currentUserId!}"');
+        filters.add('userId = {:userId}');
       }
       
+      final params = <String, dynamic>{};
+      if (currentUserId != null) params['userId'] = currentUserId;
+
       if (activityId != null) {
-        filters.add('activityId = "$activityId"');
+        filters.add('activityId = {:activityId}');
+        params['activityId'] = activityId;
       }
-      
+
       if (date != null) {
         final startOfDay = DateTime(date.year, date.month, date.day);
         final endOfDay = startOfDay.add(const Duration(days: 1));
-        filters.add('timestamp >= "${startOfDay.toIso8601String()}"');
-        filters.add('timestamp < "${endOfDay.toIso8601String()}"');
+        filters.add('timestamp >= {:start} && timestamp < {:end}');
+        params['start'] = startOfDay;
+        params['end'] = endOfDay;
       }
 
-      final records = await _pb.collection(memoriesCollection).getList(
-        filter: filters.join(' && '),
+      final records = await _pb.collection(memoriesCollection).getFullList(
+        filter: _pb.filter(filters.join(' && '), params),
         sort: '-timestamp',
       );
 
-      return records.items
+      return records
           .map((record) => TravelMemory.fromJson(record.toJson()))
           .toList();
     } catch (e) {

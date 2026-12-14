@@ -7,7 +7,6 @@ import 'trip_overview_tab.dart';
 import 'expenses_tab.dart';
 import 'itinerary_tab.dart';
 import 'documents_tab.dart';
-import '../../../widgets/green_pills_wallpaper.dart';
 import 'package:provider/provider.dart';
 
 class AppGradientBackground extends StatelessWidget {
