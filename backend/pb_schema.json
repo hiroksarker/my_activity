@@ -77,7 +77,8 @@
           "required": false,
           "options": {
             "maxSelect": 10,
-            "maxSize": 10485760
+            "maxSize": 10485760,
+            "mimeTypes": ["image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"]
           }
         },
         {
@@ -101,11 +102,11 @@
         "CREATE INDEX idx_travel_activities_status ON travel_activities (status)",
         "CREATE INDEX idx_travel_activities_type ON travel_activities (type)"
       ],
-      "listRule": "userId = @request.auth.id",
-      "viewRule": "userId = @request.auth.id",
-      "createRule": "userId = @request.auth.id",
-      "updateRule": "userId = @request.auth.id",
-      "deleteRule": "userId = @request.auth.id"
+      "listRule": "@request.auth.id != '' && userId = @request.auth.id",
+      "viewRule": "@request.auth.id != '' && userId = @request.auth.id",
+      "createRule": "@request.auth.id != '' && userId = @request.auth.id",
+      "updateRule": "@request.auth.id != '' && userId = @request.auth.id && (@request.body.userId:isset = false || @request.body.userId = @request.auth.id)",
+      "deleteRule": "@request.auth.id != '' && userId = @request.auth.id"
     },
     {
       "name": "travel_alerts",
@@ -189,11 +190,11 @@
         "CREATE INDEX idx_travel_alerts_priority ON travel_alerts (priority)",
         "CREATE INDEX idx_travel_alerts_dismissed ON travel_alerts (isDismissed)"
       ],
-      "listRule": "userId = @request.auth.id",
-      "viewRule": "userId = @request.auth.id",
-      "createRule": "userId = @request.auth.id",
-      "updateRule": "userId = @request.auth.id",
-      "deleteRule": "userId = @request.auth.id"
+      "listRule": "@request.auth.id != '' && userId = @request.auth.id",
+      "viewRule": "@request.auth.id != '' && userId = @request.auth.id",
+      "createRule": "@request.auth.id != '' && userId = @request.auth.id && activityId.userId = @request.auth.id",
+      "updateRule": "@request.auth.id != '' && userId = @request.auth.id && (@request.body.userId:isset = false || @request.body.userId = @request.auth.id) && (@request.body.activityId:isset = false || @request.body.activityId.userId = @request.auth.id)",
+      "deleteRule": "@request.auth.id != '' && userId = @request.auth.id"
     },
     {
       "name": "travel_memories",
@@ -286,11 +287,11 @@
         "CREATE INDEX idx_travel_memories_type ON travel_memories (type)",
         "CREATE INDEX idx_travel_memories_created ON travel_memories (created)"
       ],
-      "listRule": "userId = @request.auth.id",
-      "viewRule": "userId = @request.auth.id",
-      "createRule": "userId = @request.auth.id",
-      "updateRule": "userId = @request.auth.id",
-      "deleteRule": "userId = @request.auth.id"
+      "listRule": "@request.auth.id != '' && userId = @request.auth.id",
+      "viewRule": "@request.auth.id != '' && userId = @request.auth.id",
+      "createRule": "@request.auth.id != '' && userId = @request.auth.id && activityId.userId = @request.auth.id",
+      "updateRule": "@request.auth.id != '' && userId = @request.auth.id && (@request.body.userId:isset = false || @request.body.userId = @request.auth.id) && (@request.body.activityId:isset = false || @request.body.activityId.userId = @request.auth.id)",
+      "deleteRule": "@request.auth.id != '' && userId = @request.auth.id"
     }
   ]
 }

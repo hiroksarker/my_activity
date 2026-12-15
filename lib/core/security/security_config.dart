@@ -140,23 +140,8 @@ class SecurityConfig {
     ],
   };
 
-  // Keystore Configuration
-  static Map<String, Map<String, String>> get keystoreConfig => {
-    'debug': {
-      'path': dotenv.env['DEBUG_KEYSTORE_PATH'] ?? 'debug.keystore',
-      'password': dotenv.env['DEBUG_KEYSTORE_PASSWORD'] ?? '',
-      'alias': dotenv.env['DEBUG_KEYSTORE_ALIAS'] ?? '',
-      'keyPassword': dotenv.env['DEBUG_KEYSTORE_KEY_PASSWORD'] ?? '',
-      'sha1': dotenv.env['DEBUG_KEYSTORE_SHA1'] ?? '',
-      'sha256': dotenv.env['DEBUG_KEYSTORE_SHA256'] ?? '',
-    },
-    'release': {
-      'path': dotenv.env['RELEASE_KEYSTORE_PATH'] ?? 'release.keystore',
-      'password': dotenv.env['RELEASE_KEYSTORE_PASSWORD'] ?? '',
-      'alias': dotenv.env['RELEASE_KEYSTORE_ALIAS'] ?? '',
-      'keyPassword': dotenv.env['RELEASE_KEYSTORE_KEY_PASSWORD'] ?? '',
-      'sha1': dotenv.env['RELEASE_KEYSTORE_SHA1'] ?? '',
-      'sha256': dotenv.env['RELEASE_KEYSTORE_SHA256'] ?? '',
-    },
-  };
+  // Keystore passwords must never be read here. `.env` is bundled into the
+  // app as a Flutter asset, so anyone can unzip the APK/IPA and read every
+  // value in it. Signing settings belong in android/key.properties (which is
+  // git-ignored) and are only used by Gradle at build time.
 } 

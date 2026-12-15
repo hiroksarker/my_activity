@@ -124,3 +124,11 @@ key.properties
 
 # Kiro IDE files (keep local only)
 .kiro/
+
+# PocketBase runtime data: holds user accounts, password hashes and the
+# server's token secrets. Never commit it. (types.d.ts is generated and safe.)
+**/pb_data/*
+!**/pb_data/types.d.ts
+backend/pocketbase
+backend/pocketbase.exe
+backend/pocketbase.pid

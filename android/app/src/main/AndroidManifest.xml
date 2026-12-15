@@ -6,7 +6,13 @@
     <!-- Device GPS for weather and smart suggestions (asked at runtime). -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <!-- Backups are off: the app keeps passport/ticket photos, finances and
+         the local login database, which must not be copied to cloud backups,
+         `adb backup` or a new phone. -->
     <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="my_activity"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon">
