@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:path/path.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'features/activities/providers/activity_provider.dart';
@@ -41,6 +45,13 @@ void main() async {
   } catch (e) {
     LoggerService.logger.w('Could not load .env, using defaults: $e');
     dotenv.testLoad(fileInput: '');
+  }
+
+  // sqflite has no Linux or Windows plugin. On desktop, use the FFI build of
+  // SQLite instead, so `flutter run -d linux` / `-d windows` work.
+  if (!kIsWeb && (Platform.isLinux || Platform.isWindows)) {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
   }
 
   // Initialize database using AppInitializer
