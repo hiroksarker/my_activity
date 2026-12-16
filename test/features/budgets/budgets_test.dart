@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_activity/core/storage/secure_database.dart';
 import 'package:my_activity/features/budgets/db/budgets_database.dart';
 import 'package:my_activity/features/budgets/models/expense.dart';
 import 'package:my_activity/features/budgets/models/itinerary_item.dart';
@@ -89,7 +90,10 @@ void main() {
     setUpAll(() {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
+      SecureDatabase.testFactory = databaseFactoryFfi;
     });
+
+    tearDownAll(() => SecureDatabase.testFactory = null);
 
     setUp(() async {
       final dir = await getDatabasesPath();

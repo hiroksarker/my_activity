@@ -8,5 +8,8 @@
 	<true/>
 	<key>com.apple.security.personal-information.location</key>
 	<true/>
+	<!-- flutter_secure_storage keeps the database key in the Keychain. -->
+	<key>keychain-access-groups</key>
+	<array/>
 </dict>
 </plist>

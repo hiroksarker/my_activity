@@ -3,8 +3,9 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../../../core/storage/secure_database.dart';
 import '../models/document.dart';
 
 /// Stores the user's documents: metadata in SQLite and the files in the
@@ -34,8 +35,8 @@ class DocumentProvider extends ChangeNotifier {
 
   static const _table = 'documents';
 
-  static Future<Database> _defaultOpen() async => openDatabase(
-        p.join(await getDatabasesPath(), 'documents_library.db'),
+  static Future<Database> _defaultOpen() async => SecureDatabase.open(
+        'documents_library.db',
         version: 1,
         onCreate: (db, _) => createTable(db),
       );

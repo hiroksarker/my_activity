@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sqflite/sqflite.dart';
-import 'package:path/path.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
+import '../storage/secure_database.dart';
 import '../../main.dart';
 import '../../shared/services/logger_service.dart';
 import '../../features/activities/providers/activity_provider.dart';
@@ -22,8 +22,8 @@ class AppInitializer {
     try {
       logger.i('Initializing local database...');
       
-      final database = await openDatabase(
-        join(await getDatabasesPath(), 'my_activity.db'),
+      final database = await SecureDatabase.open(
+        'my_activity.db',
         version: databaseVersion,
         onCreate: (db, version) async {
           logger.i('Creating database tables...');
@@ -33,7 +33,7 @@ class AppInitializer {
         onUpgrade: handleDatabaseUpgrade,
       );
 
-      final path = await getDatabasesPath();
+      final path = await SecureDatabase.databasesPath();
       logger.i('Database path: $path');
 
       logger.i('Local database and providers initialized successfully');
@@ -216,13 +216,6 @@ class AppInitializer {
         create: (_) => ActivityProvider(database),
       ),
     ];
-  }
-
-  static Future<void> deleteOldDatabase() async {
-    final dbPath = await getDatabasesPath();
-    final path = join(dbPath, 'my_activity.db');
-    await deleteDatabase(path);
-    print('Deleted database at $path');
   }
 
   static Future<void> ensureActivitiesTableColumns(Database db) async {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_activity/core/storage/secure_store.dart';
 import 'package:my_activity/features/auth/providers/auth_provider.dart';
 import 'package:my_activity/features/daily_explorer/services/location_service.dart';
 import 'package:my_activity/features/settings/providers/theme_provider.dart';
@@ -11,6 +12,7 @@ void main() {
   testWidgets('settings has no "coming soon" items and a GPS switch',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
+    SecureStore.instance = MemorySecureStore();
     await tester.pumpWidget(MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => ThemeProvider()),

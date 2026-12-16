@@ -1,5 +1,6 @@
-import 'package:sqflite/sqflite.dart';
-import 'package:path/path.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
+
+import '../../../core/storage/secure_database.dart';
 
 class BudgetsDatabase {
   static final BudgetsDatabase instance = BudgetsDatabase._init();
@@ -14,10 +15,8 @@ class BudgetsDatabase {
   }
 
   Future<Database> _initDB(String filePath) async {
-    final dbPath = await getDatabasesPath();
-    final path = join(dbPath, filePath);
-    return await openDatabase(
-      path,
+    return SecureDatabase.open(
+      filePath,
       version: 2,
       // SQLite ignores ON DELETE CASCADE unless foreign keys are switched on,
       // so deleting a trip used to leave its expenses and documents behind.

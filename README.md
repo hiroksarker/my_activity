@@ -83,9 +83,21 @@ The first screen you see. A dashboard for "today".
 ### Account (local sign-in)
 - The app opens on a login screen. Sign up with name, email and password;
   you stay signed in until you sign out.
-- Accounts live on this device only. Passwords are stored as salted SHA-256
-  hashes, never as plain text. Accounts from older builds are upgraded the
-  next time they log in.
+- Accounts live on this device only, in the phone's secure storage
+  (Android Keystore / iOS Keychain), not in plain app settings. Passwords are
+  stored as salted PBKDF2-SHA256 hashes (100,000 rounds), never as plain text.
+- A wrong email and a wrong password show the same message. After 5 wrong
+  passwords in a row, sign-in is locked for 30 seconds, doubling with each
+  further miss up to 15 minutes (the lock survives a restart).
+- Accounts from older builds are moved into secure storage automatically;
+  you sign in once after updating.
+
+### Data protection
+- All local databases (tasks, money, trips, itinerary, documents list) are
+  encrypted with SQLCipher (AES-256). The key is random, made on first start
+  and kept in secure storage. Databases from older, unencrypted builds are
+  converted on first start without losing data.
+- Phone backups and device-to-device transfer of app data are switched off.
 
 ---
 
@@ -114,10 +126,10 @@ The side drawer shows who is signed in and also opens **Documents**,
 │  Screens / pages  ──►  Providers (ChangeNotifier, package:provider)│
 └───────────────┬───────────────────────┬────────────────────┬───────┘
                 │                       │                    │
-        SQLite (sqflite)        SharedPreferences      HTTP services
-   activities, transactions,    profile, theme,     ┌───────┴────────┐
-   history, trips, documents    local accounts      │ Open-Meteo     │
-                                                    │ (weather)      │
+  SQLite + SQLCipher (encrypted)  Secure storage /   HTTP services
+   activities, transactions,    SharedPreferences   ┌───────┴────────┐
+   history, trips, documents    accounts, DB key /  │ Open-Meteo     │
+                                theme, photo path   │ (weather)      │
                                                     │ PocketBase     │
                                                     │ (Daily Explorer│
                                                     │  sync)         │
@@ -129,7 +141,12 @@ The side drawer shows who is signed in and also opens **Documents**,
   `services/`.
 - **State management:** [`provider`](https://pub.dev/packages/provider). Every
   provider is registered once in `lib/main.dart` with `MultiProvider`.
-- **Local storage:** `sqflite`. The main database `my_activity.db` is created
+- **Local storage:** SQLite encrypted with SQLCipher. Every database is opened
+  through `SecureDatabase.open()` in `lib/core/storage/secure_database.dart`
+  (`sqflite_sqlcipher` on Android / iOS / macOS, `sqflite_common_ffi` with the
+  system SQLCipher library on Linux / Windows). Never call `openDatabase`
+  directly. Secrets (database key, accounts, session) go through `SecureStore`
+  (`flutter_secure_storage`). The main database `my_activity.db` is created
   and migrated by `lib/core/initialization/app_initializer.dart`
   (`databaseVersion` is the schema version). Trips have their own database in
   `lib/features/budgets/db/budgets_database.dart`.
@@ -194,6 +211,7 @@ my_activity/
 | Flutter SDK | 3.16 or newer (Dart 3) |
 | Android Studio + Android SDK | For Android builds (min SDK 21) |
 | Xcode + CocoaPods | For iOS / macOS builds (macOS only) |
+| SQLCipher + libsecret (Linux desktop only) | `sudo apt install libsqlcipher-dev libsecret-1-dev libgtk-3-dev`. Without SQLCipher the Linux build still runs, but its databases are not encrypted. |
 | Git | Any recent version |
 
 Check your setup with:
@@ -344,6 +362,8 @@ unit tests; screens have widget tests.
 | Weather shows the wrong home city | Set `HOME_LATITUDE`, `HOME_LONGITUDE` and `HOME_LOCATION_NAME` in `.env`. |
 | Forgot the password | Accounts are local and can't be reset by email. Clear the app's data (or reinstall) to start over; this also deletes your local data. |
 | Daily Explorer cannot reach the server | Check that PocketBase is running and that `POCKETBASE_URL` is reachable from the device (`10.0.2.2` on the Android emulator). |
+| Signed out after updating | Expected once: accounts moved to secure storage. Sign in with the same email and password. |
+| "Too many wrong attempts" | Wait for the time shown; the lock doubles with each further wrong password, up to 15 minutes. |
 | Old data or schema errors after an update | The database migrates automatically. During development you can uninstall the app to start fresh. |
 | Build errors after pulling | `flutter clean && flutter pub get`. |
 

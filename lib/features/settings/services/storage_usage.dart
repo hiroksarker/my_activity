@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
-import 'package:sqflite/sqflite.dart';
+import '../../../core/storage/secure_database.dart';
 
 /// How much space the app uses on the device, split into parts.
 class StorageUsage {
@@ -15,7 +15,7 @@ class StorageUsage {
   /// Reads the real sizes: SQLite databases plus saved files (documents,
   /// profile photos) in the app's documents folder.
   static Future<StorageUsage> load() async {
-    final dbDir = Directory(await getDatabasesPath());
+    final dbDir = Directory(await SecureDatabase.databasesPath());
     final filesDir = await getApplicationDocumentsDirectory();
     return measure(databases: dbDir, files: filesDir);
   }

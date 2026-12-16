@@ -294,7 +294,9 @@ class _HomeScreenState extends State<HomeScreen> {
         title: Text(
           title,
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            color: isSelected ? AppTheme.primaryBlue : AppTheme.textPrimary,
+            color: isSelected
+                ? AppTheme.primaryBlue
+                : Theme.of(context).colorScheme.onSurface,
             fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
           ),
         ),
@@ -358,7 +360,7 @@ class _HomeScreenState extends State<HomeScreen> {
         currentIndex: _selectedIndex,
         selectedItemColor: AppTheme.primaryBlue,
         unselectedItemColor: AppTheme.textSecondary,
-        backgroundColor: AppTheme.surface,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         elevation: 8,
         onTap: (index) {
           setState(() {
