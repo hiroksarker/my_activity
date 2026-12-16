@@ -119,7 +119,7 @@ class _ModernFinanceScreenState extends State<ModernFinanceScreen> with Automati
     super.build(context); // Required for AutomaticKeepAliveClientMixin
     
     return Scaffold(
-      backgroundColor: AppTheme.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('Financial Overview'),
         actions: [

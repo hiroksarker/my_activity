@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import '../models/itinerary_item.dart';
-import 'package:sqflite/sqflite.dart';
-import 'package:path/path.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
+
+import '../../../core/storage/secure_database.dart';
 
 class ItineraryProvider with ChangeNotifier {
   List<ItineraryItem> _items = [];
@@ -9,8 +10,8 @@ class ItineraryProvider with ChangeNotifier {
 
   List<ItineraryItem> get items => _items;
 
-  static Future<Database> _open() async => openDatabase(
-        join(await getDatabasesPath(), 'itinerary.db'),
+  static Future<Database> _open() async => SecureDatabase.open(
+        'itinerary.db',
         version: 1,
         onCreate: _create,
       );

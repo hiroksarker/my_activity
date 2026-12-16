@@ -15,10 +15,17 @@ class ModernBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The light gradient would sit behind white text in dark mode.
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final gradient = showGradient && !dark;
     return Container(
       decoration: BoxDecoration(
-        gradient: showGradient ? AppTheme.backgroundGradient : null,
-        color: showGradient ? null : AppTheme.background,
+        gradient: gradient ? AppTheme.backgroundGradient : null,
+        color: gradient
+            ? null
+            : dark
+                ? Theme.of(context).scaffoldBackgroundColor
+                : AppTheme.background,
       ),
       child: showPattern ? _buildWithPattern() : child,
     );

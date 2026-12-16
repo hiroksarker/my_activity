@@ -1,5 +1,6 @@
-import 'package:sqflite/sqflite.dart';
-import 'package:path/path.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
+
+import '../../core/storage/secure_database.dart';
 
 class LocalDbService {
   static Database? _db;
@@ -11,9 +12,8 @@ class LocalDbService {
   }
 
   static Future<Database> _initDb() async {
-    final dbPath = await getDatabasesPath();
-    return openDatabase(
-      join(dbPath, 'my_activity.db'),
+    return SecureDatabase.open(
+      'my_activity.db',
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE ledger_entries (

@@ -317,6 +317,22 @@ class FormTheme {
     required ThemeData baseTheme,
     bool isDark = false,
   }) {
+    if (isDark) {
+      // The card, dialog, sheet and chip themes above use light surfaces.
+      // Keep the dark theme's own surfaces, or white text ends up on white
+      // cards.
+      final surface = baseTheme.colorScheme.surface;
+      return baseTheme.copyWith(
+        inputDecorationTheme: darkInputDecorationTheme,
+        elevatedButtonTheme: elevatedButtonTheme,
+        outlinedButtonTheme: outlinedButtonTheme,
+        textButtonTheme: textButtonTheme,
+        cardTheme: cardTheme.copyWith(color: surface),
+        dialogTheme: dialogTheme.copyWith(backgroundColor: surface),
+        bottomSheetTheme: bottomSheetTheme.copyWith(backgroundColor: surface),
+        snackBarTheme: snackBarTheme,
+      );
+    }
     return baseTheme.copyWith(
       inputDecorationTheme: inputDecorationTheme,
       elevatedButtonTheme: elevatedButtonTheme,

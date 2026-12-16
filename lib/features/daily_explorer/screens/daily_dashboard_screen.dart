@@ -47,7 +47,7 @@ class _DailyDashboardScreenState extends State<DailyDashboardScreen> with Automa
     super.build(context);
     
     return Scaffold(
-      backgroundColor: AppTheme.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Consumer<DailyExplorerProvider>(
         builder: (context, provider, child) {
           return RefreshIndicator(

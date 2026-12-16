@@ -6,46 +6,71 @@ import 'package:flutter/foundation.dart';
 import 'package:logger/logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/storage/secure_store.dart';
+
 /// Local, on-device accounts.
 ///
-/// Each account is stored in SharedPreferences under `user_<email>` with a
-/// random salt and a PBKDF2-HMAC-SHA256 hash of the password. A single
-/// SHA-256 is fast enough that a copied preferences file could be brute
-/// forced in minutes, so the hash is stretched with [pbkdf2Iterations]
-/// rounds. Accounts from older builds (unsalted or one-round SHA-256) are
-/// upgraded the next time they sign in. The signed-in user (without password
-/// or salt) is kept under `user_data`, which is also what [UserProvider]
-/// reads for the profile.
+/// Accounts, the login session and the failed-login counter live in
+/// [SecureStore] (Keystore / Keychain), not in SharedPreferences: a plain
+/// preferences file can be read and edited, which let anyone who could
+/// write it sign in as an existing user without the password.
+///
+/// Each account is stored under `account_<email>` with a random salt and a
+/// PBKDF2-HMAC-SHA256 hash of the password ([pbkdf2Iterations] rounds).
+/// Accounts from older builds (in SharedPreferences, unsalted or one-round
+/// SHA-256) are moved into secure storage on start-up and re-hashed the next
+/// time they sign in. Their old preferences session is dropped, so people
+/// sign in once after the update.
+///
+/// After [maxFreeAttempts] wrong passwords in a row, sign-in is locked for
+/// 30 seconds, doubling with each further failure up to 15 minutes.
 class AuthProvider extends ChangeNotifier {
-  static const sessionKey = 'user_data';
-  static String accountKey(String email) => 'user_${normalizeEmail(email)}';
+  static const sessionKey = 'session';
+  static const guardKey = 'login_guard';
+  static String accountKey(String email) => 'account_${normalizeEmail(email)}';
   static String normalizeEmail(String email) => email.trim().toLowerCase();
 
+  /// Where older builds kept accounts and the session.
+  static const _legacySessionKey = 'user_data';
+  static const _legacyAccountPrefix = 'user_';
+
+  /// One message for "no such account" and "wrong password", so the login
+  /// screen does not reveal which emails have an account.
+  static const wrongCredentials = 'Email or password is wrong.';
+
+  static const maxFreeAttempts = 5;
+  static const _firstLock = Duration(seconds: 30);
+  static const _maxLock = Duration(minutes: 15);
+
+  /// Clock, replaced in tests.
+  @visibleForTesting
+  static DateTime Function() now = DateTime.now;
+
   final _logger = Logger();
+  final SecureStore _store;
   final Future<SharedPreferences> _prefs;
   Map<String, dynamic>? _user;
   bool _isReady = false;
   bool _isLoading = false;
   String? _error;
 
-  AuthProvider({Future<SharedPreferences>? prefs})
-      : _prefs = prefs ?? SharedPreferences.getInstance() {
+  AuthProvider({SecureStore? store, Future<SharedPreferences>? prefs})
+      : _store = store ?? SecureStore.instance,
+        _prefs = prefs ?? SharedPreferences.getInstance() {
     _init();
   }
 
   Future<void> _init() async {
     try {
-      final prefs = await _prefs;
-      final userData = prefs.getString(sessionKey);
-      if (userData != null) {
-        final decoded = json.decode(userData);
-        // Older builds saved a profile without an account (just a name).
-        // Only a record with an email is a signed-in session.
-        // The account must still exist: a session for a deleted (or
-        // hand-written) account is not a sign-in.
+      await _migrateFromPreferences();
+      final session = await _store.read(sessionKey);
+      if (session != null) {
+        final decoded = json.decode(session);
+        // The account must still exist: a session for a deleted account is
+        // not a sign-in.
         if (decoded is Map &&
             decoded['email'] is String &&
-            prefs.getString(accountKey(decoded['email'] as String)) != null) {
+            await _store.read(accountKey(decoded['email'] as String)) != null) {
           _user = _publicUser(Map<String, dynamic>.from(decoded));
         }
       }
@@ -55,6 +80,36 @@ class AuthProvider extends ChangeNotifier {
       _isReady = true;
       notifyListeners();
     }
+  }
+
+  /// Moves accounts saved in SharedPreferences by older builds into secure
+  /// storage and deletes them (and the old session) from preferences.
+  Future<void> _migrateFromPreferences() async {
+    final prefs = await _prefs;
+    for (final key in prefs.getKeys().toList()) {
+      if (!key.startsWith(_legacyAccountPrefix) || key == _legacySessionKey) {
+        continue;
+      }
+      final email = key.substring(_legacyAccountPrefix.length);
+      if (!email.contains('@')) continue;
+      final raw = prefs.getString(key);
+      if (raw != null) {
+        try {
+          final record = Map<String, dynamic>.from(json.decode(raw) as Map);
+          record['email'] = normalizeEmail(email);
+          final target = accountKey(email);
+          if (await _store.read(target) == null) {
+            await _store.write(target, json.encode(record));
+          }
+        } catch (e) {
+          _logger.w('Skipped an unreadable old account', error: e);
+          continue; // leave it in place rather than lose it
+        }
+      }
+      await prefs.remove(key);
+    }
+    // Never trust the old, editable session; sign in again instead.
+    await prefs.remove(_legacySessionKey);
   }
 
   /// The signed-in user: `email`, `name`, `createdAt`. Never the password.
@@ -105,8 +160,7 @@ class AuthProvider extends ChangeNotifier {
       String password, String salt, int iterations) {
     // Off the UI thread, so the login button does not freeze.
     return compute(
-        (List<Object> a) =>
-            pbkdf2(a[0] as String, a[1] as String, a[2] as int),
+        (List<Object> a) => pbkdf2(a[0] as String, a[1] as String, a[2] as int),
         [password, salt, iterations]);
   }
 
@@ -187,6 +241,58 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  // --- failed-login guard ----------------------------------------------------
+
+  Future<Map<String, dynamic>> _readGuard() async {
+    final raw = await _store.read(guardKey);
+    if (raw == null) return {};
+    try {
+      return Map<String, dynamic>.from(json.decode(raw) as Map);
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Throws while sign-in is locked after too many wrong passwords.
+  Future<void> _checkNotLocked() async {
+    final until = DateTime.tryParse('${(await _readGuard())['lockedUntil']}');
+    if (until == null) return;
+    final left = until.difference(now());
+    if (left > Duration.zero) {
+      final seconds = left.inSeconds + 1;
+      throw AuthException(seconds > 90
+          ? 'Too many wrong attempts. Try again in ${(seconds / 60).ceil()} minutes.'
+          : 'Too many wrong attempts. Try again in $seconds seconds.');
+    }
+  }
+
+  Future<void> _recordFailure() async {
+    final guard = await _readGuard();
+    final failures = ((guard['failures'] as int?) ?? 0) + 1;
+    guard['failures'] = failures;
+    if (failures >= maxFreeAttempts) {
+      final steps = min(failures - maxFreeAttempts, 10);
+      var lock = _firstLock * (1 << steps);
+      if (lock > _maxLock) lock = _maxLock;
+      guard['lockedUntil'] = now().add(lock).toIso8601String();
+    }
+    await _store.write(guardKey, json.encode(guard));
+  }
+
+  Future<void> _clearFailures() => _store.delete(guardKey);
+
+  // --- accounts -------------------------------------------------------------
+
+  Future<Map<String, dynamic>?> _readAccount(String email) async {
+    final raw = await _store.read(accountKey(email));
+    return raw == null
+        ? null
+        : Map<String, dynamic>.from(json.decode(raw) as Map);
+  }
+
+  Future<void> _writeAccount(Map<String, dynamic> record) =>
+      _store.write(accountKey(record['email'] as String), json.encode(record));
+
   /// Creates an account and signs it in.
   Future<void> signUp({
     required String email,
@@ -194,9 +300,8 @@ class AuthProvider extends ChangeNotifier {
     String? name,
   }) {
     return _run(() async {
-      final prefs = await _prefs;
       final normalized = normalizeEmail(email);
-      if (prefs.getString(accountKey(normalized)) != null) {
+      if (await _readAccount(normalized) != null) {
         throw const AuthException(
             'This email is already registered. Try logging in instead.');
       }
@@ -206,8 +311,8 @@ class AuthProvider extends ChangeNotifier {
         'createdAt': DateTime.now().toIso8601String(),
       };
       await _setPassword(record, password);
-      await prefs.setString(accountKey(normalized), json.encode(record));
-      await _startSession(prefs, record);
+      await _writeAccount(record);
+      await _startSession(record);
       _logger.i('Account created');
     });
   }
@@ -217,43 +322,39 @@ class AuthProvider extends ChangeNotifier {
     required String password,
   }) {
     return _run(() async {
-      final prefs = await _prefs;
-      final normalized = normalizeEmail(email);
-      // Accounts made by older builds used the email exactly as typed.
-      final key = prefs.getString(accountKey(normalized)) != null
-          ? accountKey(normalized)
-          : 'user_${email.trim()}';
-      final stored = prefs.getString(key);
-      if (stored == null) {
-        throw const AuthException('No account found for this email.');
+      await _checkNotLocked();
+      final record = await _readAccount(email);
+      if (record == null) {
+        // Spend the same time as a real check, so timing does not tell
+        // whether the email has an account.
+        await _slowHash(password, _newSalt(), pbkdf2Iterations);
+        await _recordFailure();
+        throw const AuthException(wrongCredentials);
       }
-      final record = Map<String, dynamic>.from(json.decode(stored) as Map);
       if (!await _verify(record, password)) {
-        throw const AuthException('Wrong password. Please try again.');
+        await _recordFailure();
+        throw const AuthException(wrongCredentials);
       }
-      if (_needsRehash(record) || key != accountKey(normalized)) {
-        // Upgrade an old account: PBKDF2 hash, lower-case email key.
+      await _clearFailures();
+      if (_needsRehash(record)) {
+        // Upgrade an old account to the current PBKDF2 settings.
         await _setPassword(record, password);
-        record['email'] = normalized;
-        await prefs.setString(accountKey(normalized), json.encode(record));
-        if (key != accountKey(normalized)) await prefs.remove(key);
+        await _writeAccount(record);
       }
-      await _startSession(prefs, record);
+      await _startSession(record);
       _logger.i('Signed in');
     });
   }
 
-  Future<void> _startSession(
-      SharedPreferences prefs, Map<String, dynamic> record) async {
+  Future<void> _startSession(Map<String, dynamic> record) async {
     final public = _publicUser(record);
-    await prefs.setString(sessionKey, json.encode(public));
+    await _store.write(sessionKey, json.encode(public));
     _user = public;
   }
 
   Future<void> signOut() {
     return _run(() async {
-      final prefs = await _prefs;
-      await prefs.remove(sessionKey);
+      await _store.delete(sessionKey);
       _user = null;
       _logger.i('Signed out');
     });
@@ -267,15 +368,16 @@ class AuthProvider extends ChangeNotifier {
     return _run(() async {
       final email = _user?['email'] as String?;
       if (email == null) throw const AuthException('You are not signed in.');
-      final prefs = await _prefs;
-      final stored = prefs.getString(accountKey(email));
-      if (stored == null) throw const AuthException('Account not found.');
-      final record = Map<String, dynamic>.from(json.decode(stored) as Map);
+      await _checkNotLocked();
+      final record = await _readAccount(email);
+      if (record == null) throw const AuthException('Account not found.');
       if (!await _verify(record, currentPassword)) {
+        await _recordFailure();
         throw const AuthException('Current password is wrong.');
       }
+      await _clearFailures();
       await _setPassword(record, newPassword);
-      await prefs.setString(accountKey(email), json.encode(record));
+      await _writeAccount(record);
     });
   }
 
@@ -283,15 +385,13 @@ class AuthProvider extends ChangeNotifier {
   Future<void> updateName(String name) async {
     final email = _user?['email'] as String?;
     if (email == null) return;
-    final prefs = await _prefs;
-    final stored = prefs.getString(accountKey(email));
-    if (stored != null) {
-      final record = Map<String, dynamic>.from(json.decode(stored) as Map);
+    final record = await _readAccount(email);
+    if (record != null) {
       record['name'] = name;
-      await prefs.setString(accountKey(email), json.encode(record));
+      await _writeAccount(record);
     }
     _user = {...?_user, 'name': name};
-    await prefs.setString(sessionKey, json.encode(_user));
+    await _store.write(sessionKey, json.encode(_user));
     notifyListeners();
   }
 }

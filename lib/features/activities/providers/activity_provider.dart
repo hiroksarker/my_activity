@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
 import 'package:logger/logger.dart';
 import 'package:uuid/uuid.dart';
 import '../models/activity.dart';

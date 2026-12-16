@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sqflite/sqflite.dart';
-import 'package:path/path.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'features/activities/providers/activity_provider.dart';
 import 'features/home/screens/home_screen.dart';
@@ -16,6 +14,7 @@ import 'features/budgets/providers/itinerary_provider.dart';
 import 'features/budgets/providers/document_provider.dart';
 import 'widgets/modern_background.dart';
 import 'core/initialization/app_initializer.dart';
+import 'core/storage/secure_database.dart';
 import 'core/theme/app_theme.dart';
 import 'features/finances/models/financial_transaction.dart';
 import 'features/finances/providers/transaction_provider.dart';
@@ -43,9 +42,10 @@ void main() async {
     dotenv.testLoad(fileInput: '');
   }
 
-  // Initialize database using AppInitializer
-  final database = await openDatabase(
-    join(await getDatabasesPath(), 'my_activity.db'),
+  // Main database, encrypted with SQLCipher (see SecureDatabase). An
+  // unencrypted database from an older build is converted on first start.
+  final database = await SecureDatabase.open(
+    'my_activity.db',
     version: AppInitializer.databaseVersion,
     onCreate: (db, version) async {
       await AppInitializer.createTables(db);

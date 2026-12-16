@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_activity/core/storage/secure_store.dart';
 import 'package:my_activity/features/auth/pages/auth_gate.dart';
 import 'package:my_activity/features/auth/providers/auth_provider.dart';
 import 'package:provider/provider.dart';
@@ -14,6 +15,7 @@ void main() {
   testWidgets('login screen first, home after login, login after sign out',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
+    SecureStore.instance = MemorySecureStore();
     final auth = AuthProvider();
     await tester.pumpWidget(ChangeNotifierProvider.value(
       value: auth,
@@ -42,13 +44,15 @@ void main() {
     expect(find.text('Welcome back'), findsOneWidget);
 
     // Wrong password shows an error and stays on the login screen.
-    await tester.enterText(find.byKey(const Key('login_email')), 'me@example.com');
+    await tester.enterText(
+        find.byKey(const Key('login_email')), 'me@example.com');
     await tester.enterText(find.byKey(const Key('login_password')), 'wrong');
     await tester.tap(find.byKey(const Key('login_submit')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('login_error')), findsOneWidget);
 
-    await tester.enterText(find.byKey(const Key('login_password')), 'Secret#123');
+    await tester.enterText(
+        find.byKey(const Key('login_password')), 'Secret#123');
     await tester.tap(find.byKey(const Key('login_submit')));
     await tester.pumpAndSettle();
     expect(find.text('HOME'), findsOneWidget);

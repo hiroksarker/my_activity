@@ -23,7 +23,7 @@ class _BudgetsListPageState extends State<BudgetsListPage> {
   Widget build(BuildContext context) {
     return GreenPillsWallpaper(
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         appBar: AppBar(
           title: Text('My Trips'),
           flexibleSpace: Container(

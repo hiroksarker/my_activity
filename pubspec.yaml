@@ -11,7 +11,13 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.2
   provider: ^6.0.5
-  sqflite: ^2.3.0
+  # SQLite with SQLCipher encryption on Android, iOS and macOS. It replaces
+  # the plain `sqflite` plugin: the two must not be used in one app.
+  sqflite_sqlcipher: ^3.1.0
+  # SQLite on Linux and Windows desktop (no mobile plugin there). Loads the
+  # system SQLCipher library when it is installed.
+  sqflite_common_ffi: ^2.3.2+1
+  sqlite3: ^2.4.0
   path: ^1.8.3
   uuid: ^4.0.0
   logger: ^2.0.1
@@ -53,7 +59,6 @@ dev_dependencies:
   very_good_analysis: ^5.1.0
   flutter_launcher_icons: ^0.13.1
   flutter_native_splash: ^2.3.10
-  sqflite_common_ffi: ^2.3.2+1  # For testing database operations
 
 flutter:
   uses-material-design: true
