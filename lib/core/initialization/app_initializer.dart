@@ -10,11 +10,12 @@ import '../../features/finances/providers/transaction_provider.dart';
 import '../../features/itinerary/providers/itinerary_provider.dart';
 import '../../features/documents/providers/document_provider.dart';
 import '../../features/expenses/providers/expense_provider.dart';
+import '../../features/health/providers/health_provider.dart';
 
 class AppInitializer {
   /// Current SQLite schema version. Bump this together with a step in
   /// [handleDatabaseUpgrade] whenever the schema changes.
-  static const int databaseVersion = 10;
+  static const int databaseVersion = 11;
 
   static Future<Widget> initialize() async {
     final logger = LoggerService.logger;
@@ -183,6 +184,9 @@ class AppInitializer {
     await db.execute('CREATE INDEX IF NOT EXISTS idx_activity_history_timestamp ON activity_history(timestamp)');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_transaction_history_transactionId ON transaction_history(transactionId)');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_transaction_history_timestamp ON transaction_history(timestamp)');
+
+    // Health & Training (workouts, check-ins, water, settings).
+    await HealthProvider.createTables(db);
   }
 
   static Future<void> handleDatabaseUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -207,6 +211,11 @@ class AppInitializer {
       if (!hasTimestamp) {
         await db.execute('ALTER TABLE activities ADD COLUMN timestamp TEXT');
       }
+    }
+
+    if (oldVersion < 11) {
+      // v11: Health & Training tables. New tables only, nothing is dropped.
+      await HealthProvider.createTables(db);
     }
   }
 

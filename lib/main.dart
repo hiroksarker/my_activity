@@ -28,6 +28,8 @@ import 'features/daily_explorer/screens/daily_dashboard_screen.dart';
 import 'features/documents/screens/documents_screen.dart';
 import 'features/home/screens/analytics_screen.dart';
 import 'features/settings/screens/settings_screen.dart';
+import 'features/health/providers/health_provider.dart';
+import 'features/health/screens/health_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -74,6 +76,7 @@ void main() async {
         // Documents screen (separate from the per-trip documents above).
         ChangeNotifierProvider(create: (_) => library_docs.DocumentProvider()),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => HealthProvider(database)),
       ],
       child: const MyApp(),
     ),
@@ -137,6 +140,9 @@ class MyApp extends StatelessWidget {
         ),
         '/settings': (context) => ModernBackground(
           child: const SettingsScreen(),
+        ),
+        '/health': (context) => ModernBackground(
+          child: const HealthScreen(),
         ),
       },
       onGenerateRoute: (settings) {
