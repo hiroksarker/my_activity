@@ -42,6 +42,27 @@ The first screen you see. A dashboard for "today".
 - Travel alerts and travel memories (photos and notes) synced with PocketBase.
 - Quick actions: take a photo, refresh your location, add a quick note.
 
+### Health & Training (side drawer)
+For people who train seriously and travel often. Everything is computed on
+the device and stored in the encrypted database.
+- **Morning check-in** (30 seconds): sleep hours and quality, energy,
+  muscle soreness, stress and optional resting heart rate.
+- **Readiness score** (0 to 100) from the check-in, your resting heart rate
+  against your own 7-day baseline, training load and jet lag, with the
+  factors that pulled it down and what kind of session fits today.
+- **Training log** for any sport: duration, effort (RPE 1 to 10), distance,
+  pace and average heart rate. Session load = minutes x effort.
+- **Training load**: this week vs your 4-week average (acute:chronic
+  workload ratio), with sweet-spot and injury-risk zones, monotony warning
+  and a 28-day chart. Unlocks after about 3 weeks of logging.
+- **Hydration target** from body weight, today's training, the live weather
+  temperature and flight time, with one-tap drink logging.
+- **Jet lag planner**: pick a trip and the time difference, get a day-by-day
+  plan (shift bedtime before you fly, light timing, in-flight tips, how many
+  easy training days). "Use for my readiness" makes the score account for it.
+- **Workouts on the road**: no-equipment hotel-room sessions picked by
+  readiness and jet lag, plus a travel health checklist.
+
 ### Tasks and activities
 - Create, edit and delete activities with title, description, category,
   priority (low, regular, high, urgent), due date and status.
@@ -114,7 +135,7 @@ own floating action button:
 | Budgets | Trips and trip budgets | Plan trip |
 | Calendar | Month calendar | Add event |
 
-The side drawer shows who is signed in and also opens **Documents**,
+The side drawer shows who is signed in and also opens **Health & Training**, **Documents**,
 **Analytics**, **Settings** and **Sign out**.
 
 ---

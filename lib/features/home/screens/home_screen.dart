@@ -179,6 +179,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 // Additional Features
                 _buildDrawerItem(
                   context,
+                  icon: Icons.monitor_heart_outlined,
+                  title: 'Health & Training',
+                  subtitle: 'Readiness, training load, jet lag',
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.pushNamed(context, '/health');
+                  },
+                ),
+                _buildDrawerItem(
+                  context,
                   icon: Icons.folder_outlined,
                   title: 'Documents',
                   subtitle: 'Manage your files',
